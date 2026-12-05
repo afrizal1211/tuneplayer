@@ -34,6 +34,10 @@ data class PlaylistEntity(
 data class PlaylistSongMap(
     @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
     @ColumnInfo(index = true) val playlistId: String,
+    // ponytail: still unindexed. The foreign key cascades on delete, so SQLite
+    // scans this table for every deleted song. Adding the index is a schema
+    // change (version 3 plus a migration) and does not belong in this change
+    // set; see docs/IMPROVEMENT_ROADMAP.md R-11.
     val songId: String,
     val position: Int = 0,
 )
