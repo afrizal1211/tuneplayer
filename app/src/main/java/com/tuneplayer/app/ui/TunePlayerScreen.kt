@@ -131,12 +131,32 @@ fun TunePlayerScreen(
         if (granted) viewModel.loadLocalMusic()
     }
 
-    LaunchedEffect(Unit) {
-        if (hasAudioPermission) {
-            viewModel.loadLocalMusic()
-        } else {
-            permissionLauncher.launch(permission)
+    // Android 13+ hides the media notification until it is granted, which
+    // removes the lock-screen and notification transport controls. Asked on
+    // the first actual play, when the user has a reason to see it.
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.isPlaying) {
+        if (!state.isPlaying || askedNotificationPermission) return@LaunchedEffect
+        askedNotificationPermission = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        // Do not fire a system permission dialog on cold start: the platform
+        // shows it behind the launcher's splash, so a user who wanted the
+        // online half of the app sees an unexplained prompt they have not
+        // earned. The library asks for it from its own empty state instead.
+        if (hasAudioPermission) viewModel.loadLocalMusic()
     }
 
     // Route-based navigation matching ArchiveTune's NavHost pattern.
@@ -151,6 +171,9 @@ fun TunePlayerScreen(
     }
     LaunchedEffect(currentRoute) {
         if (currentRoute == Screens.Home.route) viewModel.loadHomeRecommendations()
+        // Stats read Room; loading them here keeps those queries off the
+        // main thread and out of the composition of the screen itself.
+        if (currentRoute == Screens.Stats.route) viewModel.loadListeningStats()
         if (currentRoute.startsWith("artist:") || currentRoute.startsWith("album:")) {
             val browseId = currentRoute.substringAfter(":")
             val title = currentRoute.substringBefore(":")
@@ -515,9 +538,7 @@ fun TunePlayerScreen(
                 )
 
                 Screens.Stats.route -> StatsScreen(
-                    totalPlays = viewModel.totalPlays(),
-                    distinctTracks = viewModel.distinctTracks(),
-                    topTracks = viewModel.topTracks(),
+                    stats = state.stats,
                     favoriteIds = state.favoriteIds,
                     onPlay = viewModel::play,
                     onPlayNext = viewModel::playNext,

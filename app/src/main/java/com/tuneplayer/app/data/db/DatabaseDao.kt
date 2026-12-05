@@ -36,6 +36,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM song")
     suspend fun allSongsOnce(): List<SongEntity>
 
+    /** Resolves a set of ids in one query; playlists and stats store only ids. */
+    @Query("SELECT * FROM song WHERE id IN (:ids)")
+    suspend fun songsByIds(ids: List<String>): List<SongEntity>
+
     @Query("UPDATE song SET liked = :liked WHERE id = :id")
     suspend fun setLiked(id: String, liked: Boolean)
 
@@ -117,6 +121,13 @@ interface DatabaseDao {
 
     @Query("SELECT COALESCE(SUM(count), 0) FROM play_count")
     suspend fun totalPlays(): Int
+
+    @Query("SELECT COUNT(DISTINCT songId) FROM play_count")
+    suspend fun countDistinctPlayedSongs(): Int
+
+    /** Real measured listening time, accumulated per song by the playback poll. */
+    @Query("SELECT COALESCE(SUM(playTime), 0) FROM song")
+    suspend fun totalListenedMs(): Long
 
     @Query("SELECT songId FROM play_count GROUP BY songId ORDER BY SUM(count) DESC, songId ASC LIMIT :limit")
     suspend fun topSongIds(limit: Int): List<String>

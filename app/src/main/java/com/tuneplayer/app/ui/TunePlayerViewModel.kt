@@ -106,6 +106,15 @@ data class TunePlayerUiState(
     val playlists: List<PlaylistEntity> = emptyList(),
     /** playlist id -> ordered song ids, populated from Room when tab opens. */
     val playlistTrackIds: Map<String, List<String>> = emptyMap(),
+    /**
+     * Every song row Room knows about, keyed by id.
+     *
+     * Playlists, stats, and history all store ids. A track that is in neither
+     * the local scan, the downloads, nor the current search results still has
+     * to resolve — otherwise a YouTube track saved to a playlist disappears
+     * from that playlist after the app restarts.
+     */
+    val songsById: Map<String, Track> = emptyMap(),
     val playbackQueue: List<Track> = emptyList(),
     val queueIndex: Int = 0,
     val theme: AppTheme = AppTheme.System,
@@ -153,6 +162,16 @@ data class TunePlayerUiState(
     val discordConnected: Boolean = false,
     val discordShowWhenPaused: Boolean = false,
     val discordApplicationId: String? = null,
+    /** Listening stats, loaded off the main thread when the Stats tab opens. */
+    val stats: ListeningStats = ListeningStats(),
+)
+
+data class ListeningStats(
+    val totalPlays: Int = 0,
+    val distinctTracks: Int = 0,
+    /** Sum of measured playback time, in milliseconds. */
+    val listenedMs: Long = 0,
+    val topTracks: List<Track> = emptyList(),
 )
 
 class TunePlayerViewModel(application: Application) : AndroidViewModel(application) {
@@ -262,6 +281,15 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
                         runCatching { updateDiscordPresence() }
                             .onFailure { LogCatcher.w(TAG, "Discord presence failed", it) }
                     }
+                }
+            }
+        }
+        // The playback service owns the player; failures it hits surface here.
+        viewModelScope.launch {
+            app.playbackErrorMessage.collect { message ->
+                if (message != null) {
+                    uiState = uiState.copy(error = message)
+                    app.playbackErrorMessage.value = null
                 }
             }
         }

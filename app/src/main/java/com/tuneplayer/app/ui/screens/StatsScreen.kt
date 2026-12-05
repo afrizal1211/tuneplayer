@@ -18,21 +18,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tuneplayer.app.R
 import com.tuneplayer.app.data.model.Track
+import com.tuneplayer.app.ui.ListeningStats
 import com.tuneplayer.app.ui.components.EmptyState
 import com.tuneplayer.app.ui.components.TrackList
 
 @Composable
 internal fun StatsScreen(
-    totalPlays: Int,
-    distinctTracks: Int,
-    topTracks: List<Track>,
+    stats: ListeningStats,
     favoriteIds: Set<String>,
     onPlay: (Track) -> Unit,
     onPlayNext: (Track) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onShare: (Track) -> Unit,
 ) {
-    if (totalPlays == 0) {
+    if (stats.totalPlays == 0) {
         EmptyState(
             icon = Icons.Default.BarChart,
             title = stringResource(R.string.stats_empty),
@@ -48,10 +47,15 @@ internal fun StatsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            StatCell(stringResource(R.string.stats_total_plays), totalPlays)
-            StatCell(stringResource(R.string.stats_distinct_tracks), distinctTracks)
-            // ~4 min average per play
-            val minutes = (totalPlays * 4L / 60).toInt()
+            StatCell(stringResource(R.string.stats_total_plays), stats.totalPlays)
+            StatCell(stringResource(R.string.stats_distinct_tracks), stats.distinctTracks)
+            // Measured playback time; the estimate only covers data recorded
+            // before play time was tracked.
+            val minutes = if (stats.listenedMs > 0) {
+                (stats.listenedMs / 60_000).toInt()
+            } else {
+                (stats.totalPlays * 4L / 60).toInt()
+            }
             val hours = minutes / 60
             val mins = minutes % 60
             StatCell(stringResource(R.string.stats_listening_time), stringResource(R.string.stats_hours, hours, mins), isString = true)
@@ -61,7 +65,7 @@ internal fun StatsScreen(
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        if (topTracks.isEmpty()) {
+        if (stats.topTracks.isEmpty()) {
             // Counts exist but nothing resolves: the files moved or the library
             // has not been scanned yet.
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -73,7 +77,7 @@ internal fun StatsScreen(
             }
         } else {
             TrackList(
-                tracks = topTracks,
+                tracks = stats.topTracks,
                 favoriteIds = favoriteIds,
                 onPlay = onPlay,
                 onPlayNext = onPlayNext,
