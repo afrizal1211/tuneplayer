@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup rules for Android 11 and older (API 30-).
+
+  Same exclusion as backup_rules.xml: tuneplayer_settings.xml carries the
+  YouTube session cookie and the Discord token.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
+</full-backup-content>
