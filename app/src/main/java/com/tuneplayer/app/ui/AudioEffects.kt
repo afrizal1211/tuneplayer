@@ -115,16 +115,6 @@ object AudioEffects {
     }
 
     @Synchronized
-    fun setBandLevel(index: Int, levelMb: Int) {
-        val eq = equalizer ?: return
-        runCatching {
-            val range = eq.bandLevelRange
-            val clamped = levelMb.coerceIn(range[0].toInt(), range[1].toInt())
-            eq.setBandLevel(index.toShort(), clamped.toShort())
-        }
-    }
-
-    @Synchronized
     fun release() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }

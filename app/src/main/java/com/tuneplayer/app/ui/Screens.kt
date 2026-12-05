@@ -104,13 +104,7 @@ sealed class Screens(
     )
 
     companion object {
-        /** Bottom bar shows these; the rest open through the More sheet. */
-        val mainItems = listOf(Library, Home, Search, Queue, Liked)
-
-        /** Everything reachable from the More sheet. */
-        val overflowItems = listOf(History, Playlists, Downloads, Stats, Settings)
-
-        val all by lazy {
+        private val all by lazy {
             listOf(Library, Home, Search, Queue, Liked, History, Playlists, Stats, Downloads, Settings)
         }
 

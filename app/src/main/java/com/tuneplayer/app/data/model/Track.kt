@@ -19,6 +19,4 @@ data class Track(
      * under a different videoId. Queue building prefers the audio cut.
      */
     val isVideo: Boolean = false,
-    /** Cached stream URI for remote tracks; null until resolved. */
-    val resolvedUri: String? = null,
 )
