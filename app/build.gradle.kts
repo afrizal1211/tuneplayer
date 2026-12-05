@@ -9,6 +9,8 @@ plugins {
 }
 
 // Monotonic versionCode from commit count; falls back to 1 outside a git checkout.
+// CI must clone with full history (fetch-depth: 0 in .github/workflows/android.yml)
+// or a shallow clone reports 1 for every build.
 val gitCommitCount: Int = runCatching {
     providers.exec {
         commandLine("git", "rev-list", "--count", "HEAD")
@@ -116,9 +118,7 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     implementation(libs.media3.exoplayer)
-    implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.session)
-    implementation(libs.guava)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
@@ -132,12 +132,9 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
 
-    implementation(libs.haze)
     implementation(libs.androidx.palette)
-    implementation(libs.haze.materials)
 
     implementation(libs.innertubex)
-    implementation(libs.navigation)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
