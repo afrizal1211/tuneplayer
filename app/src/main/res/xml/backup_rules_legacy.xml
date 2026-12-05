@@ -7,4 +7,5 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
+    <exclude domain="sharedpref" path="tuneplayer_credentials.xml" />
 </full-backup-content>

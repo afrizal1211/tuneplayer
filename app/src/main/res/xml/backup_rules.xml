@@ -9,8 +9,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
+        <exclude domain="sharedpref" path="tuneplayer_credentials.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
+        <exclude domain="sharedpref" path="tuneplayer_credentials.xml" />
     </device-transfer>
 </data-extraction-rules>

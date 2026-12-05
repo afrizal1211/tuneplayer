@@ -17,6 +17,13 @@ class SettingsStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("tuneplayer_settings", Context.MODE_PRIVATE)
 
+    /**
+     * Credentials live in their own file, encrypted with a Keystore key, so
+     * the rest of the settings stay readable and the two bearer tokens are not
+     * plaintext on disk.
+     */
+    private val vault = CredentialVault(context)
+
     var theme: AppTheme
         get() = runCatching { AppTheme.valueOf(prefs.getString(KEY_THEME, null).orEmpty()) }
             .getOrDefault(AppTheme.System)
@@ -148,9 +155,12 @@ class SettingsStore(context: Context) {
 
     /** YouTube Music session captured from the in-app WebView login. */
     var youtubeCookie: String?
-        get() = prefs.getString(KEY_YOUTUBE_COOKIE, null)?.takeIf { it.isNotBlank() }
+        // The prefs fallback reads a plaintext value left by an older version;
+        // the first write moves it into the vault and deletes the copy.
+        get() = vault.read(KEY_YOUTUBE_COOKIE) ?: prefs.getString(KEY_YOUTUBE_COOKIE, null)
         set(value) {
-            prefs.edit().putString(KEY_YOUTUBE_COOKIE, value).apply()
+            if (prefs.contains(KEY_YOUTUBE_COOKIE)) prefs.edit().remove(KEY_YOUTUBE_COOKIE).apply()
+            vault.write(KEY_YOUTUBE_COOKIE, value)
         }
 
     var youtubeDataSyncId: String?
@@ -200,9 +210,10 @@ class SettingsStore(context: Context) {
         }
 
     var discordToken: String?
-        get() = prefs.getString(KEY_DISCORD_TOKEN, null)?.takeIf { it.isNotBlank() }
+        get() = vault.read(KEY_DISCORD_TOKEN) ?: prefs.getString(KEY_DISCORD_TOKEN, null)
         set(value) {
-            prefs.edit().putString(KEY_DISCORD_TOKEN, value?.takeIf { it.isNotBlank() }).apply()
+            if (prefs.contains(KEY_DISCORD_TOKEN)) prefs.edit().remove(KEY_DISCORD_TOKEN).apply()
+            vault.write(KEY_DISCORD_TOKEN, value)
         }
 
     /**
