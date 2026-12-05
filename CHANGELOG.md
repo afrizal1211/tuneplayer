@@ -5,8 +5,10 @@ is `versionName` in `app/build.gradle.kts`.
 
 ## [Unreleased] — audit pass on 1.0.14
 
-Baseline commit `ee7ee06`. Verified with `./gradlew :app:assembleDebug
-:app:testDebugUnitTest`: 146 tests, 23 suites, 0 failures, before and after.
+Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After this change
+set, GitHub Actions runs `:app:assembleDebug`, `:app:testDebugUnitTest` (151
+tests, 24 suites, 0 failures, 0 skipped), and `:app:assembleRelease`, which is
+the only path through R8.
 
 ### Security
 
@@ -107,6 +109,15 @@ Baseline commit `ee7ee06`. Verified with `./gradlew :app:assembleDebug
 - Stats numbers change for existing installs: listening time switches from an
   estimate to measured time once playback time has been recorded, and the "most
   played" list can now show tracks that were previously dropped.
+
+### CI
+
+- The workflow prints parsed JUnit totals after the test task. A green Gradle
+  run used to say nothing about how many tests ran, so a suite that stopped
+  being picked up looked identical to a passing build.
+- The pre-release job (the only one running `assembleRelease`) now also runs on
+  `workflow_dispatch`, so R8 and the keep rules can be checked without pushing
+  a tag.
 
 ### Not verified
 

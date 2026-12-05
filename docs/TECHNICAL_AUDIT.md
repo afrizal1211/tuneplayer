@@ -1,8 +1,8 @@
 # TunePlayer — Technical Audit
 
 Baseline: commit `ee7ee06`, `versionName` 1.0.14.
-Method: source reading plus a local build. Every finding cites the file and
-line in this tree. Verified commands are listed in section 9.
+Method: source reading plus a build. Every finding cites the file and
+line in this tree. Verification evidence is in section 9.
 
 Severity scale:
 
@@ -458,7 +458,7 @@ reports zero missing and zero extra.
 
 ### P1 — No Android-runtime tests (S4)
 
-146 JVM tests across 23 suites, all pure logic. Nothing exercises:
+151 JVM tests across 24 suites, all pure logic. Nothing exercises:
 
 - Room migrations (schema v1 exists only in `app/schemas`, no
   `MigrationTestHelper` test),
@@ -490,20 +490,33 @@ not something to add silently.
 
 ## 9. Verification performed
 
-Baseline, before any change:
-
-```
-cd /tmp/opencode/tp
-ANDROID_HOME=$HOME/android-sdk ./gradlew :app:assembleDebug :app:testDebugUnitTest
-BUILD SUCCESSFUL — 146 tests, 23 suites, 0 failures, 0 skipped
-```
-
-After the changes in this tree:
+Baseline, before any change (local run, commit `ee7ee06`):
 
 ```
 ANDROID_HOME=$HOME/android-sdk ./gradlew :app:assembleDebug :app:testDebugUnitTest
 BUILD SUCCESSFUL — 146 tests, 23 suites, 0 failures, 0 skipped
 ```
+
+After the changes in this tree, all builds are run by GitHub Actions (`.github/workflows/android.yml`):
+
+```
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+tests=151 failures=0 errors=0 skipped=0 suites=24
+QueueOrderMergeTest ran: True
+```
+
+```
+./gradlew :app:assembleRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:packageRelease
+BUILD SUCCESSFUL
+```
+
+The release job is the only path that runs R8, so it is now also reachable
+through `workflow_dispatch`; otherwise a minification regression stays invisible
+until a tag is pushed. The workflow prints the parsed JUnit totals itself,
+because a passing Gradle run says nothing about how many tests ran.
 
 Additional checks:
 

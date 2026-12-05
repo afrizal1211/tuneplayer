@@ -133,7 +133,7 @@ Room exports schemas to `app/schemas/…`. v1 to v2 added an index on
 
 ## 6. Test inventory
 
-All tests are JVM unit tests: 146 across 23 suites, covering pure logic only —
+All tests are JVM unit tests: 151 across 24 suites, covering pure logic only —
 JSON parsers, the transition planner, queue-restore rules, lyrics parsing and
 focus, EQ presets, artwork palette maths, Discord presence policy, and the legacy
 migrator.

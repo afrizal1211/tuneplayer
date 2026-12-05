@@ -221,16 +221,20 @@ once the surface it tests has stopped moving.
 
 ## 6. How to verify a change here
 
+Builds run in GitHub Actions, not on a developer machine:
+
 ```bash
-# Build and unit tests (no device needed)
-ANDROID_HOME=$HOME/android-sdk ./gradlew :app:assembleDebug :app:testDebugUnitTest
-
-# Release path, including R8 (catches reflection and keep-rule regressions)
-ANDROID_HOME=$HOME/android-sdk ./gradlew :app:assembleRelease
-
-# What needs a device: notification controls, permission prompts,
-# crossfade audio, widget updates, Bluetooth transport.
+gh workflow run android.yml --ref <branch>   # debug + unit tests + release (R8)
+gh run watch                                 # job steps and parsed JUnit totals
 ```
+
+The debug job prints `tests=… failures=… suites=…`, so a suite that stopped
+being collected is visible rather than passing silently. The pre-release job is
+the only one that runs `assembleRelease`, and needs `workflow_dispatch` (or a
+push to `main`) to run at all.
+
+What still needs a device: notification controls, permission prompts, crossfade
+audio, widget updates, Bluetooth transport.
 
 The release build is worth running for any change near `data/db`,
 `data/youtube`, or `playback/`: those are the areas whose keep rules in
