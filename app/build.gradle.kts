@@ -28,6 +28,7 @@ android {
         targetSdk = 37
         versionCode = gitCommitCount
         versionName = "1.0.14"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -89,6 +90,12 @@ android {
             excludes += "META-INF/io.netty.versions.properties"
         }
     }
+
+    sourceSets {
+        // MigrationTestHelper reads the exported schemas from the test APK's
+        // assets, so they have to be packaged with androidTest.
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
 }
 
 kotlin {
@@ -141,4 +148,9 @@ dependencies {
     ksp(libs.room.compiler)
 
     testImplementation(libs.junit)
+
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.room.testing)
 }

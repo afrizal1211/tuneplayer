@@ -24,17 +24,37 @@ interface DatabaseDao {
     @Upsert
     suspend fun upsertSongs(songs: List<SongEntity>)
 
+    /**
+     * Refreshes the descriptive columns of an existing song without replacing
+     * the row.
+     *
+     * Playback and playlist paths only know title/artist/uri; they must not
+     * clear measured `playTime`, the `liked` flag, `inLibrary`, or
+     * `dateAdded`, which a full [upsertSong] would reset to its defaults every
+     * time the track played or was added to a playlist.
+     */
+    @Query(
+        "UPDATE song SET title = :title, artist = :artist, album = :album, " +
+            "durationMs = :durationMs, artworkUri = :artworkUri, " +
+            "mediaUri = :mediaUri, videoId = :videoId WHERE id = :id",
+    )
+    suspend fun refreshSongMetadata(
+        id: String,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        artworkUri: String,
+        mediaUri: String,
+        videoId: String,
+    )
+
+    /** Inserts [song] only when the id is new; never touches an existing row. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSongIfAbsent(song: SongEntity)
+
     @Query("SELECT * FROM song WHERE id = :id")
     suspend fun song(id: String): SongEntity?
-
-    @Query("SELECT * FROM song ORDER BY dateAdded DESC")
-    fun allSongs(): Flow<List<SongEntity>>
-
-    @Query("SELECT * FROM song WHERE liked = 1 ORDER BY rowid DESC")
-    fun likedSongs(): Flow<List<SongEntity>>
-
-    @Query("SELECT * FROM song")
-    suspend fun allSongsOnce(): List<SongEntity>
 
     /** Resolves a set of ids in one query; playlists and stats store only ids. */
     @Query("SELECT * FROM song WHERE id IN (:ids)")
@@ -116,9 +136,6 @@ interface DatabaseDao {
     )
     suspend fun incrementPlayCount(songId: String, year: Int, month: Int)
 
-    @Query("SELECT * FROM play_count")
-    suspend fun allPlayCounts(): List<PlayCountEntity>
-
     @Query("SELECT COALESCE(SUM(count), 0) FROM play_count")
     suspend fun totalPlays(): Int
 
@@ -132,21 +149,7 @@ interface DatabaseDao {
     @Query("SELECT songId FROM play_count GROUP BY songId ORDER BY SUM(count) DESC, songId ASC LIMIT :limit")
     suspend fun topSongIds(limit: Int): List<String>
 
-    data class TrackWithPlays(val songId: String, val playCount: Int)
-    @Query("SELECT songId, SUM(count) as playCount FROM play_count GROUP BY songId ORDER BY playCount DESC, songId ASC LIMIT :limit")
-    suspend fun topTracksWithPlays(limit: Int): List<TrackWithPlays>
-
-    // Total plays from event log (not just play_count table)
-    @Query("SELECT COUNT(*) FROM event")
-    suspend fun totalEventCount(): Int
-
     // --- Search history ---
-
-    @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT :limit")
-    fun recentSearches(limit: Int = 20): Flow<List<SearchHistoryEntity>>
-
-    @Query("DELETE FROM search_history WHERE query = :query")
-    suspend fun removeSearch(query: String)
 
     @Query("DELETE FROM search_history")
     suspend fun clearSearchHistory()
@@ -154,33 +157,14 @@ interface DatabaseDao {
     @Insert
     suspend fun insertSearchHistory(entry: SearchHistoryEntity)
 
-    @Query("DELETE FROM search_history WHERE id NOT IN (SELECT id FROM search_history ORDER BY timestamp DESC LIMIT :keep)")
+    @Query(
+        "DELETE FROM search_history WHERE id NOT IN " +
+            "(SELECT id FROM search_history ORDER BY timestamp DESC LIMIT :keep)",
+    )
     suspend fun trimSearchHistory(keep: Int = 50)
 
     // --- Events (play log) ---
 
     @Insert
     suspend fun insertEvent(event: EventEntity)
-
-    @Query("SELECT * FROM event ORDER BY timestamp DESC LIMIT :limit")
-    fun recentEvents(limit: Int = 100): Flow<List<EventEntity>>
-
-    // --- Format cache ---
-
-    @Upsert
-    suspend fun upsertFormat(format: FormatEntity)
-
-    @Query("SELECT * FROM format WHERE id = :id")
-    suspend fun format(id: String): FormatEntity?
-
-    // --- Lyrics ---
-
-    @Upsert
-    suspend fun upsertLyrics(lyrics: LyricsEntity)
-
-    @Query("SELECT * FROM lyrics WHERE songId = :songId")
-    suspend fun lyrics(songId: String): LyricsEntity?
-
-    @Query("DELETE FROM lyrics")
-    suspend fun clearLyrics()
 }

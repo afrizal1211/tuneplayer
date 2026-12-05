@@ -3,6 +3,7 @@ package com.tuneplayer.app.ui.viewmodel
 import androidx.lifecycle.viewModelScope
 import com.tuneplayer.app.data.db.PlaylistEntity
 import com.tuneplayer.app.data.db.SongEntity
+import com.tuneplayer.app.data.db.recordSongMetadata
 import com.tuneplayer.app.data.model.Track
 import com.tuneplayer.app.log.LogCatcher
 import com.tuneplayer.app.ui.ListeningStats
@@ -71,7 +72,8 @@ internal fun TunePlayerViewModel.addToPlaylist(playlistId: String, track: Track)
     viewModelScope.launch {
         runCatching {
             val dao = app.database.dao()
-            dao.upsertSong(SongEntity.fromTrack(track))
+            // Metadata only, so adding a played track does not reset its stats.
+            dao.recordSongMetadata(track)
             val next = (dao.maxPlaylistPosition(playlistId) ?: -1) + 1
             dao.insertPlaylistSongMaps(
                 listOf(
@@ -114,7 +116,7 @@ internal fun TunePlayerViewModel.addQueueToPlaylist(playlistId: String) {
     viewModelScope.launch {
         runCatching {
             val dao = app.database.dao()
-            dao.upsertSongs(tracks.map { SongEntity.fromTrack(it) })
+            tracks.forEach { dao.recordSongMetadata(it) }
             var next = (dao.maxPlaylistPosition(playlistId) ?: -1) + 1
             val existing = dao.playlistSongIds(playlistId).toSet()
             val additions = tracks.filter { it.id !in existing }

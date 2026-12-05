@@ -44,7 +44,7 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
          * Room auto-creates the new indices during migration; the prune
          * keeps old installs from carrying an ever-growing event table.
          */
-        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_event_timestamp ON event(timestamp)")
                 // Keep the newest 5,000 events; the stats screens read at most 100.
