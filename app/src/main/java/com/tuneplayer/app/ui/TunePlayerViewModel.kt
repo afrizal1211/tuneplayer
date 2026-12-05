@@ -133,8 +133,6 @@ data class TunePlayerUiState(
     val activeWordIndex: Int = -1,
     /** Every line still being sung, including overlaps over the active one. */
     val activeLyricRows: List<Int> = emptyList(),
-    val positionMs: Long = 0L,
-    val durationMs: Long = 0L,
     val isShuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
@@ -192,6 +190,8 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean =
             size > MAX_RESOLVED_CACHE
     }
+    /** Remote queue entries being resolved right now, so a tick cannot double-fetch. */
+    internal val resolvingQueueIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** browseId -> shelves cache for category pages (LRU-ish, capped at 8). */
     internal val categoryCache = LinkedHashMap<String, List<com.tuneplayer.app.data.youtube.YouTubeHomeShelf>>()
     internal var positionPollJob: kotlinx.coroutines.Job? = null
@@ -208,6 +208,9 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
     internal var playerPlaybackState: Int = Player.STATE_IDLE
 
     internal var uiState by mutableStateOf(TunePlayerUiState())
+
+    /** Position and duration, separate so the 4 Hz poll does not copy uiState. */
+    val progress = PlaybackProgress()
 
     internal val controllerFuture = MediaController.Builder(
         application,
@@ -309,6 +312,10 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
                                 reason: Int,
                             ) {
                                 syncQueueIndexFromPlayer()
+                                // The player holds a run of playable entries, not
+                                // the whole queue, so keep the next remote entry
+                                // resolved ahead of the player reaching its end.
+                                prefetchNextQueueEntry()
                             }
 
                             override fun onPlaybackStateChanged(playbackState: Int) {

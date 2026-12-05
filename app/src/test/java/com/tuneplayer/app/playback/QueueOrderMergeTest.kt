@@ -1,6 +1,9 @@
 package com.tuneplayer.app.playback
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -31,8 +34,49 @@ class QueueOrderMergeTest {
             currentId = "local:2",
             currentIndex = 0,
         )
-        assertEquals(listOf("local:2", "local:1", "yt:remote"), ids)
-        assertEquals(0, index)
+        // The player holds a subsequence of the queue, not a permutation, so
+        // the saved order is already correct and must not be rearranged.
+        assertEquals(listOf("local:1", "local:2", "yt:remote"), ids)
+        // The current item is tracked by id, so the index follows the track.
+        assertEquals(1, index)
+    }
+
+    @Test
+    fun `a shuffled player override still wins over the saved order`() {
+        // Shuffle makes the player hold every id, reordered; that order is real.
+        val (ids, _) = mergeSavedQueueOrder(
+            played = listOf("b", "c", "a"),
+            saved = listOf("a", "b", "c"),
+            currentId = "c",
+            currentIndex = 1,
+        )
+        assertEquals(listOf("b", "c", "a"), ids)
+    }
+
+    @Test
+    fun `subsequence check ignores gaps`() {
+        assertTrue(isSubsequenceOf(listOf("a", "c"), listOf("a", "b", "c")))
+        assertFalse(isSubsequenceOf(listOf("c", "a"), listOf("a", "b", "c")))
+    }
+
+    @Test
+    fun `next unresolved index skips ids the player already holds`() {
+        assertEquals(
+            1,
+            nextUnresolvedQueueIndex(
+                queueIds = listOf("a", "b", "c"),
+                playerIds = listOf("a"),
+                currentQueueIndex = 0,
+            ),
+        )
+        // Nothing ahead of the cursor is missing.
+        assertNull(
+            nextUnresolvedQueueIndex(
+                queueIds = listOf("a", "b"),
+                playerIds = listOf("a", "b"),
+                currentQueueIndex = 0,
+            ),
+        )
     }
 
     @Test

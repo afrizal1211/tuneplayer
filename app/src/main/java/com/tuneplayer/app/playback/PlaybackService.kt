@@ -63,9 +63,44 @@ internal fun mergeSavedQueueOrder(
 ): Pair<List<String>, Int> {
     if (played.isEmpty()) return saved to currentIndex.coerceIn(0, saved.lastIndex.coerceAtLeast(0))
     val playedIds = played.toSet()
-    val merged = played + saved.filterNot { it in playedIds }
+    // A remote track that was never resolved is queued but not in the player,
+    // so the player holds a subsequence of the saved order rather than a
+    // permutation of it. Appending the leftovers would move every remote track
+    // behind the local ones and scramble the queue; keep the saved order.
+    val merged = if (isSubsequenceOf(played, saved)) saved else played + saved.filterNot { it in playedIds }
     val index = currentId?.let(merged::indexOf)?.takeIf { it >= 0 } ?: currentIndex
     return merged to index.coerceIn(0, merged.lastIndex)
+}
+
+/** True when [candidate] appears in [source] in the same order, gaps allowed. */
+internal fun isSubsequenceOf(candidate: List<String>, source: List<String>): Boolean {
+    if (candidate.isEmpty()) return true
+    var cursor = 0
+    for (id in source) {
+        if (id == candidate[cursor]) {
+            cursor += 1
+            if (cursor == candidate.size) return true
+        }
+    }
+    return false
+}
+
+/**
+ * Index of the next queue entry the player cannot play yet.
+ *
+ * The player only receives items whose stream URI is already known, so a queue
+ * of remote tracks is handed over in pieces. This finds the next id that is
+ * still missing from the player, which is the entry to resolve before the
+ * player runs out of items.
+ */
+internal fun nextUnresolvedQueueIndex(
+    queueIds: List<String>,
+    playerIds: Collection<String>,
+    currentQueueIndex: Int,
+): Int? {
+    val played = playerIds.toSet()
+    return (currentQueueIndex + 1 until queueIds.size)
+        .firstOrNull { queueIds[it] !in played }
 }
 
 /**

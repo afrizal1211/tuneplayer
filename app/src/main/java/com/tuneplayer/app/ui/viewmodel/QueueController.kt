@@ -4,8 +4,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import com.tuneplayer.app.data.lyrics.activeWordIndex
 import com.tuneplayer.app.data.model.Track
+import com.tuneplayer.app.data.db.SongEntity
 import com.tuneplayer.app.log.LogCatcher
+import com.tuneplayer.app.playback.nextUnresolvedQueueIndex
 import com.tuneplayer.app.ui.TunePlayerViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.TAG
 
@@ -92,6 +95,7 @@ internal fun TunePlayerViewModel.clearQueue() {
         lyricsSource = null,
         isLoadingLyrics = false,
     )
+    progress.reset()
     lyricsJob?.cancel()
     cancelSleepTimer()
     discordHold = null
@@ -119,17 +123,62 @@ internal fun TunePlayerViewModel.playFromQueue(queue: List<Track>, index: Int) {
 internal fun TunePlayerViewModel.pushQueueToPlayer(queue: List<Track>, startIndex: Int) {
     val player = controller ?: return
     val items = mutableListOf<MediaItem>()
-    val queueIndexes = mutableListOf<Int>()
-    queue.forEachIndexed { index, track ->
-        val uri = playbackUri(track) ?: return@forEachIndexed
-        items += buildMediaItem(track, uri, null)
-        queueIndexes += index
+    // Hand the player the contiguous run of playable entries around
+    // [startIndex] and no more. A YouTube queue has no cached URI on the first
+    // pass, so the whole list cannot be loaded; skipping the gaps while
+    // keeping every other entry would also reorder the player's timeline
+    // against the queue. The rest is appended by [prefetchNextQueueEntry].
+    var first = startIndex.coerceIn(queue.indices)
+    while (first - 1 in queue.indices && playbackUri(queue[first - 1]) != null) first -= 1
+    var last = startIndex.coerceIn(queue.indices)
+    while (last + 1 in queue.indices && playbackUri(queue[last + 1]) != null) last += 1
+    for (index in first..last) {
+        val uri = playbackUri(queue[index]) ?: break
+        items += buildMediaItem(queue[index], uri, null)
     }
     if (items.isEmpty()) return
-    val playerStart = queueIndexes.indexOfFirst { it >= startIndex }
-        .takeIf { it >= 0 } ?: 0
-    player.setMediaItems(items, playerStart, 0L)
+    player.setMediaItems(items, startIndex - first, 0L)
     persistQueue()
+}
+
+/**
+ * Resolves the next queue entry and appends it to the player.
+ *
+ * The player only ever holds a contiguous run of playable entries, so a
+ * YouTube queue plays through without resolving the whole list up front.
+ * Only the immediately following entry is resolved: appending a later one
+ * would put it ahead of the entries still missing.
+ */
+internal fun TunePlayerViewModel.prefetchNextQueueEntry() {
+    val player = controller ?: return
+    val queue = uiState.playbackQueue
+    if (queue.isEmpty()) return
+    val playerIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+    val next = nextUnresolvedQueueIndex(
+        queueIds = queue.map { it.id },
+        playerIds = playerIds,
+        currentQueueIndex = uiState.queueIndex,
+    ) ?: return
+    if (next != uiState.queueIndex + 1) return
+    val track = queue[next]
+    val videoId = track.videoId ?: return
+    if (!resolvingQueueIds.add(track.id)) return
+    viewModelScope.launch {
+        try {
+            val audio = youTubeRepository.resolveAudio(videoId, uiState.youtubeAudioQuality)
+            cacheResolvedUri(track.id, audio.url)
+            if (uiState.playbackQueue.getOrNull(uiState.queueIndex + 1)?.id != track.id) {
+                return@launch
+            }
+            controller?.addMediaItem(buildMediaItem(track, audio.url, audio.mimeType))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LogCatcher.w(TAG, "queue prefetch failed for ${track.id}", error)
+        } finally {
+            resolvingQueueIds.remove(track.id)
+        }
+    }
 }
 
 /**
@@ -159,26 +208,42 @@ internal fun TunePlayerViewModel.maybeRestoreQueue() {
     restoreAttempted = true
     val ids = queueStore.ids
     if (ids.isEmpty()) return
-    val known = (uiState.localTracks + uiState.searchResults + uiState.downloadedTracks)
-        .associateBy { it.id }
-    val queue = ids.mapNotNull { known[it] }
-    if (queue.isEmpty()) {
-        queueStore.clear()
-        return
+    val savedIndex = queueStore.index
+    val savedPosition = queueStore.positionMs
+    // The ids are all that survives process death, so they have to be turned
+    // back into tracks. Local and downloaded entries are in memory; a YouTube
+    // track that was never downloaded is only in the song table, because
+    // recordHistory upserts a row for every track that played.
+    viewModelScope.launch {
+        val known = (uiState.localTracks + uiState.searchResults + uiState.downloadedTracks)
+            .associateBy { it.id }
+        val missing = ids.filter { it !in known }
+        val stored = if (missing.isEmpty()) {
+            emptyMap()
+        } else {
+            runCatching { app.database.dao().songsByIds(missing) }
+                .onFailure { LogCatcher.w(TAG, "queue restore lookup failed", it) }
+                .getOrDefault(emptyList())
+                .associate { it.id to SongEntity.toTrack(it) }
+        }
+        val queue = ids.mapNotNull { known[it] ?: stored[it] }
+        if (queue.isEmpty()) {
+            queueStore.clear()
+            return@launch
+        }
+        val index = savedIndex.coerceIn(queue.indices)
+        uiState = uiState.copy(
+            playbackQueue = queue,
+            queueIndex = index,
+            currentTrack = queue[index],
+        )
+        progress.positionMs = savedPosition
+        pushQueueToPlayer(queue, index)
+        if (savedPosition > 0) controller?.seekTo(savedPosition)
+        prefetchLyrics(queue[index])
+        publishWidgetState()
+        LogCatcher.d(TAG, "restored queue: ${queue.size} tracks at $index")
     }
-    val index = queueStore.index.coerceIn(queue.indices)
-    uiState = uiState.copy(
-        playbackQueue = queue,
-        queueIndex = index,
-        currentTrack = queue[index],
-        positionMs = queueStore.positionMs,
-    )
-    pushQueueToPlayer(queue, index)
-    val saved = queueStore.positionMs
-    if (saved > 0) controller?.seekTo(saved)
-    prefetchLyrics(queue[index])
-    publishWidgetState()
-    LogCatcher.d(TAG, "restored queue: ${queue.size} tracks at $index")
 }
 
 /** Mirrors the queue into prefs; called on every queue mutation. */
