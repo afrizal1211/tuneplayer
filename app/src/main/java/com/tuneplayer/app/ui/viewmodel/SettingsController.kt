@@ -81,9 +81,12 @@ internal fun TunePlayerViewModel.setAccent(value: String?) {
  */
 internal fun TunePlayerViewModel.reloadFromStores() {
     val settings = app.settingsStore
-    ThemeController.set(settings.theme)
-    ThemeController.updateDynamicColor(settings.dynamicColor)
-    ThemeController.updatePureBlack(settings.pureBlack)
+    ThemeController.applyFrom(
+        theme = settings.theme,
+        dynamicColor = settings.dynamicColor,
+        pureBlack = settings.pureBlack,
+        accent = settings.accentColor,
+    )
     val cookie = settings.youtubeCookie
     if (cookie == null) {
         youTubeRepository.clearSession()
