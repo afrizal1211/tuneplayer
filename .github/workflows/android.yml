@@ -51,6 +51,27 @@ jobs:
       - name: Build and test
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace
 
+      # Gradle prints nothing about test counts on success, so a suite that
+      # silently stopped running is indistinguishable from a green build.
+      - name: Report unit test results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          suites = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              for key in totals:
+                  totals[key] += int(root.get(key, 0))
+              suites.append(root.get("name", ""))
+
+          print(" ".join(f"{k}={v}" for k, v in totals.items()), f"suites={len(suites)}")
+          print("QueueOrderMergeTest ran:", any("QueueOrderMergeTest" in s for s in suites))
+          PY
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
