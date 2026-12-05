@@ -60,7 +60,10 @@ jobs:
 
   prerelease:
     name: Build Pre-Release APK
-    if: github.ref == 'refs/heads/main'
+    # Manual dispatch runs the release build as well, which is the only CI path
+    # that exercises R8 and the keep rules. Without it a minification
+    # regression is invisible until a tag is pushed.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
