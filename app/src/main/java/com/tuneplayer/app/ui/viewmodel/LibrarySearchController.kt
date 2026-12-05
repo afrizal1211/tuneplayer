@@ -63,6 +63,13 @@ internal fun TunePlayerViewModel.toggleFavorite(track: Track) {
     val ids = uiState.favoriteIds.toMutableSet()
     if (added) ids += track.id else ids -= track.id
     uiState = uiState.copy(favoriteIds = ids)
+    // Mirror into Room so the liked flag survives a prefs wipe and so SQL can
+    // join favourites with songs. Prefs stay the source the UI reads; this
+    // keeps the two from drifting.
+    viewModelScope.launch {
+        runCatching { app.database.dao().setLikeFlag(track, added) }
+            .onFailure { LogCatcher.w(TAG, "favourite mirror failed", it) }
+    }
 }
 
 internal fun TunePlayerViewModel.updateQuery(query: String) {
@@ -214,8 +221,31 @@ internal fun TunePlayerViewModel.search() {
     val query = uiState.query.trim()
     if (query.isEmpty()) return
     app.settingsStore.recordSearch(query)
+    recordSearchInDatabase(query)
     uiState = uiState.copy(searchHistory = app.settingsStore.searchHistory)
     runSearch(query, uiState.searchFilter)
+}
+
+/**
+ * Mirrors a committed search into Room, where `search_history` had a table and
+ * no writer.
+ *
+ * The prefs list stays authoritative for the suggestions list, so a merge
+ * failure only loses the SQL copy, never the visible history.
+ */
+private fun TunePlayerViewModel.recordSearchInDatabase(query: String) {
+    viewModelScope.launch {
+        runCatching {
+            val dao = app.database.dao()
+            dao.insertSearchHistory(
+                com.tuneplayer.app.data.db.SearchHistoryEntity(
+                    query = query,
+                    timestamp = System.currentTimeMillis(),
+                ),
+            )
+            dao.trimSearchHistory()
+        }.onFailure { LogCatcher.w(TAG, "search history mirror failed", it) }
+    }
 }
 
 /**
@@ -274,4 +304,8 @@ internal fun TunePlayerViewModel.runSearch(query: String, filter: YouTubeSearchF
 internal fun TunePlayerViewModel.clearSearchHistory() {
     app.settingsStore.clearSearchHistory()
     uiState = uiState.copy(searchHistory = emptyList())
+    viewModelScope.launch {
+        runCatching { app.database.dao().clearSearchHistory() }
+            .onFailure { LogCatcher.w(TAG, "search history clear failed", it) }
+    }
 }
