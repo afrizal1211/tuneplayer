@@ -243,4 +243,7 @@
     <string name="discord_application_id_summary">The Application ID from your own Discord developer application. It owns the artwork that appears on your presence card.</string>
     <string name="discord_application_id_hint">Application ID</string>
     <string name="lyrics_refresh">Refresh lyrics</string>
+    <string name="error_unknown_track">This track</string>
+    <!-- %1$s is the track title, %2$s the player\'s error code name. -->
+    <string name="error_local_playback">Could not play %1$s (%2$s). Skipping.</string>
 </resources>

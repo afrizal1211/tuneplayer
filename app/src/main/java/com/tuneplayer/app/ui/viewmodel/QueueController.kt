@@ -197,10 +197,23 @@ internal fun TunePlayerViewModel.moveInQueue(fromIndex: Int, toIndex: Int) {
         ?.takeIf { it >= 0 }
         ?: uiState.queueIndex.coerceIn(0, newQueue.lastIndex)
     uiState = uiState.copy(playbackQueue = newQueue, queueIndex = newIndex)
-    // Reordering must not disturb the playhead. setMediaItems restarts the
-    // current item, so only the persistence layer is updated here; the
-    // player's own order is left for the next full queue load.
+    // Move the item in the player as well. The service mirrors the player's
+    // order back into the saved queue on every track change, so a
+    // persistence-only reorder would be overwritten by the next transition.
+    // moveMediaItem keeps the current item playing, unlike setMediaItems.
+    val fromPlayerIndex = playerIndexOf(queue[fromIndex].id)
+    val toPlayerIndex = playerIndexOf(queue[toIndex].id)
+    if (fromPlayerIndex != null && toPlayerIndex != null) {
+        controller?.moveMediaItem(fromPlayerIndex, toPlayerIndex)
+    }
     persistQueue()
+}
+
+/** Offset of [trackId] in the player's list, or null when it has no URI. */
+private fun TunePlayerViewModel.playerIndexOf(trackId: String): Int? {
+    val player = controller ?: return null
+    return (0 until player.mediaItemCount)
+        .firstOrNull { player.getMediaItemAt(it).mediaId == trackId }
 }
 
 internal fun TunePlayerViewModel.playbackUri(track: Track): String? =

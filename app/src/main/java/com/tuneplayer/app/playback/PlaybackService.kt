@@ -10,6 +10,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -43,6 +44,28 @@ internal fun sameAlbum(left: MediaItem, right: MediaItem): Boolean {
     val leftArtist = left.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
     val rightArtist = right.mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() }
     return leftArtist == null || rightArtist == null || leftArtist == rightArtist
+}
+
+/**
+ * Merges the player's real queue order with the ids saved before the process
+ * died, and returns the resulting order plus the index of the current item.
+ *
+ * The player's list is authoritative for order because shuffle reorders its
+ * timeline. Ids it does not hold are kept after it: a remote track with no
+ * cached URI is in the user's queue but never reached the player, and dropping
+ * it would delete part of that queue.
+ */
+internal fun mergeSavedQueueOrder(
+    played: List<String>,
+    saved: List<String>,
+    currentId: String?,
+    currentIndex: Int = 0,
+): Pair<List<String>, Int> {
+    if (played.isEmpty()) return saved to currentIndex.coerceIn(0, saved.lastIndex.coerceAtLeast(0))
+    val playedIds = played.toSet()
+    val merged = played + saved.filterNot { it in playedIds }
+    val index = currentId?.let(merged::indexOf)?.takeIf { it >= 0 } ?: currentIndex
+    return merged to index.coerceIn(0, merged.lastIndex)
 }
 
 /**
@@ -93,8 +116,27 @@ class PlaybackService : MediaSessionService() {
             applyAudioSettings()
         }
 
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            // Saved queue order must follow what the listener actually hears;
+            // a restored queue should come back in the same order.
+            syncQueueOrderFromPlayer()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            syncQueueOrderFromPlayer()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            // Covers an item being skipped or removed by the error handler:
+            // the timeline shrinks while the UI's queue keeps its own list.
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                syncQueueOrderFromPlayer()
+            }
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             scheduleCrossfade()
+            syncQueueOrderFromPlayer()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -565,6 +607,33 @@ class PlaybackService : MediaSessionService() {
     private fun releaseSecondaryPlayer() {
         secondaryPlayer?.release()
         secondaryPlayer = null
+    }
+
+    /**
+     * Persists the queue order the listener is actually hearing.
+     *
+     * Shuffle lives in ExoPlayer, so its shuffled timeline is the truth once
+     * it is on. Saving the pre-shuffle order would restore a queue that does
+     * not match what was playing.
+     *
+     * The player's list can be shorter than the saved queue: a remote track
+     * with no cached URI is queued but never handed to the player. Those ids
+     * are kept, after the ones the player actually holds, so syncing the order
+     * does not silently delete part of the user's queue.
+     */
+    private fun syncQueueOrderFromPlayer() {
+        val player = player ?: return
+        val played = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        if (played.isEmpty()) return
+        val store = (application as TunePlayerApp).queueStore
+        val (merged, index) = mergeSavedQueueOrder(
+            played = played,
+            saved = store.ids,
+            currentId = player.currentMediaItem?.mediaId,
+            currentIndex = player.currentMediaItemIndex,
+        )
+        store.ids = merged
+        store.index = index
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =

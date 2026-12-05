@@ -1,9 +1,11 @@
 package com.tuneplayer.app.playback
 
 import android.content.Context
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import com.tuneplayer.app.TunePlayerApp
+import com.tuneplayer.app.R
 import com.tuneplayer.app.data.model.YouTubeAudioQuality
 import com.tuneplayer.app.log.LogCatcher
 import kotlinx.coroutines.CoroutineScope
@@ -39,9 +41,14 @@ internal class PlaybackErrorHandler(
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         // Local files and downloads fail for reasons re-resolution cannot
-        // fix (renamed file, revoked permission). Let the UI surface those.
+        // fix (renamed file, revoked permission, unsupported codec). Surface
+        // them once and advance, so the queue does not sit on a dead item.
         val videoId = mediaId.removePrefix(YT_ID_PREFIX)
-        if (videoId == mediaId) return
+        if (videoId == mediaId) {
+            reportLocalFailure(error, item)
+            if (player.mediaItemCount > 1 && player.hasNextMediaItem()) skipForward(player)
+            return
+        }
         if (mediaId == lastFailedMediaId && attempts >= MAX_ATTEMPTS_PER_ITEM) {
             LogCatcher.w(TAG, "giving up on $mediaId after $attempts attempts; skipping")
             skipForward(player)
@@ -86,6 +93,23 @@ internal class PlaybackErrorHandler(
         job?.cancel()
         job = null
         scope.cancel()
+    }
+
+    /**
+     * Publishes a local-playback failure for the UI.
+     *
+     * These items stay in the queue (a permission grant can make them playable
+     * again), so the message names the track instead of only the error.
+     */
+    private fun reportLocalFailure(error: PlaybackException, item: MediaItem) {
+        val app = service.applicationContext as TunePlayerApp
+        val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: app.getString(R.string.error_unknown_track)
+        app.playbackErrorMessage.value = app.getString(
+            R.string.error_local_playback,
+            title,
+            error.errorCodeName,
+        )
     }
 
     private fun skipForward(player: ExoPlayer) {

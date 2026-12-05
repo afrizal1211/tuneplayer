@@ -53,12 +53,19 @@
     <string name="lyrics_nothing">再生していません</string>
     <string name="now_playing">再生中</string>
     <string name="error_no_audio_uri">ローカル曲にメディアURIがありません</string>
+    <string name="error_stream_unavailable">この曲はYouTubeで再生できなくなりました。</string>
+    <string name="error_stream_age_restricted">年齢制限のある曲のため、ここでは再生できません。</string>
+    <string name="error_stream_explicit">露骨な表現を含む曲のため、ここでは再生できません。</string>
+    <string name="error_stream_network">YouTubeに接続できませんでした。通信状態を確認してください。</string>
+    <string name="error_stream_no_music_video">この曲の音声ストリームがYouTubeから返されませんでした。</string>
     <string name="error_no_video_id">YouTube曲にビデオIDがありません</string>
     <string name="error_player_not_ready">プレーヤーが未準備です</string>
     <string name="error_local_failed">ローカル音楽を読み込めませんでした</string>
     <string name="error_search_failed">YouTube Music検索に失敗しました</string>
     <string name="error_resolve_failed">YouTube音声を解決できませんでした</string>
     <string name="error_connection">プレーヤー接続に失敗しました</string>
+    <string name="error_unknown_track">この曲</string>
+    <string name="error_local_playback">%1$s を再生できませんでした（%2$s）。スキップします。</string>
     <string name="permission_needed">ローカル音楽をスキャンするには音声アクセスが必要です</string>
 
     <string name="shortcut_search_short">検索</string>
@@ -183,6 +190,7 @@
     <string name="lyrics_source_youtube">YouTube Music</string>
     <string name="lyrics_source_lrclib">LRCLIB</string>
     <string name="lyrics_source_ovh">lyrics.ovh</string>
+    <string name="lyrics_source_kugou">KuGou</string>
     <string name="search_suggestions_title">検索候補</string>
     <string name="search_recommendations_title">おすすめ</string>
     <string name="search_filter_all">すべて</string>
@@ -224,4 +232,17 @@
     <string name="discord_token_hint">トークン</string>
     <string name="discord_state_paused">一時停止中 · %1$s</string>
     <string name="lyrics_refresh">歌詞を再取得</string>
+    <string name="settings_crossfade">クロスフェード</string>
+    <string name="settings_crossfade_summary">曲の終わりを次の曲の頭に重ねます。</string>
+    <string name="settings_crossfade_duration">ブレンドの長さ</string>
+    <string name="settings_automix">オートミックス</string>
+    <string name="settings_automix_summary">テンポに合わせてブレンドの位置を決めます。テンポが不明な曲は通常のブレンドになります。</string>
+    <string name="settings_discord_artwork">プレゼンスのアートワーク</string>
+    <string name="settings_discord_artwork_summary">Discordがアートワークを表示するのは、自分が所有するアプリケーションに登録した場合だけです。discord.com/developers/applications で作成し、そのアプリケーションIDをここに貼り付けてください。未設定でもカードには曲名が表示され、画像だけが表示されません。</string>
+    <string name="settings_discord_set_application_id">アプリIDを設定</string>
+    <string name="settings_discord_update_application_id">変更</string>
+    <string name="settings_discord_remove_application_id">削除</string>
+    <string name="discord_application_id_title">DiscordアプリケーションID</string>
+    <string name="discord_application_id_summary">自分が作成したDiscord開発者アプリケーションのアプリケーションIDです。プレゼンスカードに表示されるアートワークはこのIDに紐づきます。</string>
+    <string name="discord_application_id_hint">アプリケーションID</string>
 </resources>
