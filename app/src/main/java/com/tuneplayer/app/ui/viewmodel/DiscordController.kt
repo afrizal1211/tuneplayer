@@ -175,8 +175,8 @@ internal suspend fun TunePlayerViewModel.buildDiscordActivity(track: Track, isPa
         artist
     }
     val now = System.currentTimeMillis()
-    val duration = uiState.durationMs
-    val position = uiState.positionMs.coerceAtLeast(0L)
+    val duration = progress.durationMs
+    val position = progress.positionMs.coerceAtLeast(0L)
 
     // Artwork needs a registered application id. Discord drops `assets`
     // outright when `application_id` is absent, so an app id is never

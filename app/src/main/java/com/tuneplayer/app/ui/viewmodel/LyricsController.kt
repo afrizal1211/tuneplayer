@@ -25,14 +25,14 @@ internal fun TunePlayerViewModel.setLyricsOffsetMs(offsetMs: Long) {
     } else {
         activeLineIndex(
             lines,
-            (uiState.positionMs - clamped).coerceAtLeast(0L),
+            (progress.positionMs - clamped).coerceAtLeast(0L),
         )
     }
     uiState = uiState.copy(
         lyricsOffsetMs = clamped,
         activeLyricIndex = active,
         activeWordIndex = -1,
-        activeLyricRows = activeLyricRows(lines, (uiState.positionMs - clamped).coerceAtLeast(0L)),
+        activeLyricRows = activeLyricRows(lines, (progress.positionMs - clamped).coerceAtLeast(0L)),
     )
 }
 
@@ -177,7 +177,7 @@ internal suspend fun TunePlayerViewModel.resolveLyrics(track: Track): LyricsLook
 internal fun TunePlayerViewModel.applyLyrics(trackId: String, lookup: LyricsLookup) {
     if (uiState.currentTrack?.id != trackId) return
     val synced = LyricsParser.parse(lookup.text)
-    val position = (uiState.positionMs - uiState.lyricsOffsetMs).coerceAtLeast(0L)
+    val position = (progress.positionMs - uiState.lyricsOffsetMs).coerceAtLeast(0L)
     val active = if (synced.isEmpty()) -1 else activeLineIndex(synced, position)
     val rows = activeLyricRows(synced, position)
     val word = if (active in synced.indices) activeWordIndex(synced[active], position) else -1
