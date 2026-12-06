@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.TAG
+import com.tuneplayer.app.data.prefs.SEARCH_HISTORY_LIMIT
 
 internal fun TunePlayerViewModel.loadLocalMusic() {
     viewModelScope.launch {
@@ -315,18 +316,51 @@ internal fun TunePlayerViewModel.scheduleSearchSuggestions(rawQuery: String) {
 internal fun TunePlayerViewModel.search() {
     val query = uiState.query.trim()
     if (query.isEmpty()) return
-    app.settingsStore.recordSearch(query)
+    // The in-memory list updates now so the chip appears without waiting for
+    // the write; Room is the authority and is re-read below.
+    uiState = uiState.copy(
+        searchHistory = (listOf(query) + uiState.searchHistory.filterNot {
+            it.equals(query, ignoreCase = true)
+        }).take(SEARCH_HISTORY_LIMIT),
+    )
     recordSearchInDatabase(query)
-    uiState = uiState.copy(searchHistory = app.settingsStore.searchHistory)
     runSearch(query, uiState.searchFilter)
 }
 
 /**
- * Mirrors a committed search into Room, where `search_history` had a table and
- * no writer.
+ * Reads the recent searches from Room, importing the prefs list once.
  *
- * The prefs list stays authoritative for the suggestions list, so a merge
- * failure only loses the SQL copy, never the visible history.
+ * `search_history` was mirrored from preferences and never read, so a cleared
+ * prefs file lost the list while the table kept it. Room is the read path now;
+ * the prefs string survives one version as a migration seed.
+ */
+internal fun TunePlayerViewModel.loadSearchHistory() {
+    viewModelScope.launch {
+        runCatching {
+            val dao = app.database.dao()
+            val legacy = app.settingsStore.searchHistory
+            if (legacy.isNotEmpty()) {
+                val newest = dao.recentSearchQueries(SEARCH_HISTORY_LIMIT).toSet()
+                legacy.filterNot { it in newest }.forEach { query ->
+                    dao.insertSearchHistory(
+                        com.tuneplayer.app.data.db.SearchHistoryEntity(query = query),
+                    )
+                }
+                dao.trimSearchHistory()
+                app.settingsStore.clearSearchHistory()
+            }
+            uiState = uiState.copy(
+                searchHistory = dao.recentSearchQueries(SEARCH_HISTORY_LIMIT),
+            )
+        }.onFailure { LogCatcher.e(TAG, "loadSearchHistory failed", it) }
+    }
+}
+
+/**
+ * Writes a committed search to Room, which is now the read path.
+ *
+ * The visible list was already updated optimistically, so a failure here costs
+ * the entry after the next restart rather than the chip in front of the user.
  */
 private fun TunePlayerViewModel.recordSearchInDatabase(query: String) {
     viewModelScope.launch {

@@ -245,7 +245,7 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             dynamicColor = app.settingsStore.dynamicColor,
             pureBlack = app.settingsStore.pureBlack,
             accent = app.settingsStore.accentColor,
-            searchHistory = app.settingsStore.searchHistory,
+            // searchHistory is read from Room by loadSearchHistory().
             playlists = emptyList(), // loaded async by refreshPlaylists()
             playlistTrackIds = emptyMap(),
             youtubeSignedIn = app.settingsStore.youtubeCookie != null,
@@ -260,6 +260,7 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
         )
         knownDownloadErrors = offlineState.errors.keys
         loadFavoriteIds()
+        loadSearchHistory()
         refreshPlaylists()
         viewModelScope.launch {
             app.offlineDownloadManager.state.collect { downloads ->

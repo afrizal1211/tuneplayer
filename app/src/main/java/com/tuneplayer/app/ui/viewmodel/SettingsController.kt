@@ -118,7 +118,8 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         hapticsEnabled = settings.hapticsEnabled,
         dynamicColor = settings.dynamicColor,
         pureBlack = settings.pureBlack,
-        searchHistory = settings.searchHistory,
+        // searchHistory comes from Room; loadSearchHistory() below clears the
+        // legacy prefs list after importing it.
         playlists = emptyList(),
         playlistTrackIds = emptyMap(),
         youtubeSignedIn = settings.youtubeCookie != null,
@@ -130,6 +131,7 @@ internal fun TunePlayerViewModel.reloadFromStores() {
     )
     app.syncDiscordRpc()
     loadFavoriteIds()
+    loadSearchHistory()
     refreshHistoryTracks()
     refreshPlaylists()
     LogCatcher.d(TAG, "reloaded stores after restore")

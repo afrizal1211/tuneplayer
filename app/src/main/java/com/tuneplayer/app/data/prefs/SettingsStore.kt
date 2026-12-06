@@ -8,6 +8,14 @@ import com.tuneplayer.app.data.model.YouTubeAudioQuality
 enum class AppTheme { System, Light, Dark }
 
 /**
+ * How much search history is kept.
+ *
+ * Shared with the Room read path so the prefs import and the SQL query cannot
+ * disagree about the cap.
+ */
+const val SEARCH_HISTORY_LIMIT = 20
+
+/**
  * Player settings backed by SharedPreferences.
  *
  * A single prefs file is enough here; migrate to DataStore if settings grow
@@ -264,6 +272,13 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    /**
+     * The pre-migration search list.
+     *
+     * Room (`search_history`) is the read path; this is imported once by
+     * `loadSearchHistory()` and then cleared. It stays readable so an install
+     * that upgrades keeps the queries the user already ran.
+     */
     var searchHistory: List<String>
         get() = prefs.getString(KEY_SEARCH_HISTORY, null)
             ?.split(SEP)
@@ -323,6 +338,5 @@ class SettingsStore(context: Context) {
         const val KEY_DISCORD_SHOW_WHEN_PAUSED = "discord_show_when_paused"
         const val KEY_DISCORD_APP_ID = "discord_application_id"
         const val SEP = "\u001F"
-        const val SEARCH_HISTORY_LIMIT = 20
     }
 }

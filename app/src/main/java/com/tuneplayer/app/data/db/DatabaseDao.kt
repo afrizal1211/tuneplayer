@@ -163,6 +163,10 @@ interface DatabaseDao {
     @Query("DELETE FROM search_history")
     suspend fun clearSearchHistory()
 
+    /** Recent searches, newest first. The authority for the suggestions list. */
+    @Query("SELECT query FROM search_history ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun recentSearchQueries(limit: Int = 20): List<String>
+
     @Insert
     suspend fun insertSearchHistory(entry: SearchHistoryEntity)
 
