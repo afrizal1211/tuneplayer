@@ -44,10 +44,13 @@ object LegacyJsonMigrator {
 
         dao.upsertSongs(knownSongs.values.toList())
 
-        // Liked songs.
-        favorites.favorites().forEach { id ->
+        // Liked songs. The set is cleared afterwards so the ViewModel's
+        // loadFavoriteIds() does not import it a second time.
+        val legacyLikes = favorites.favorites()
+        legacyLikes.forEach { id ->
             knownSongs[id]?.let { dao.setLiked(id, true) }
         }
+        if (legacyLikes.isNotEmpty()) favorites.clearLegacyFavorites()
 
         // Play history: newest first -> events with descending timestamps.
         favorites.history.forEachIndexed { index, songId ->

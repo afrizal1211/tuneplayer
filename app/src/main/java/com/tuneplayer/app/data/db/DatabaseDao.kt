@@ -63,6 +63,15 @@ interface DatabaseDao {
     @Query("UPDATE song SET liked = :liked WHERE id = :id")
     suspend fun setLiked(id: String, liked: Boolean)
 
+    /**
+     * Liked ids, newest row first.
+     *
+     * The `liked` column is the authority for likes; prefs held them alone
+     * before, which is why they used to vanish with the prefs file.
+     */
+    @Query("SELECT id FROM song WHERE liked = 1 ORDER BY rowid DESC")
+    suspend fun likedSongIds(): List<String>
+
     @Query("UPDATE song SET playTime = playTime + :deltaMs WHERE id = :id")
     suspend fun addPlayTime(id: String, deltaMs: Long)
 

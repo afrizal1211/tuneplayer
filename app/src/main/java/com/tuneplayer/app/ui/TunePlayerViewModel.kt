@@ -137,6 +137,8 @@ data class TunePlayerUiState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
     val favoriteIds: Set<String> = emptySet(),
+    /** Liked tracks, resolved from Room so they survive a restart. */
+    val favoriteTracks: List<Track> = emptyList(),
     val librarySort: LibrarySort = LibrarySort.Title,
     val librarySortDescending: Boolean = false,
     val libraryQuery: String = "",
@@ -230,7 +232,8 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             eqBandFreqs = AudioEffects.UI_BAND_FREQS_HZ,
             eqBandRange = AudioEffects.UI_BAND_RANGE_MB,
             eqPreset = app.settingsStore.eqPreset,
-            favoriteIds = favoriteStore.favorites(),
+            // Likes are read from Room in loadFavoriteIds(); the prefs set is
+            // only a migration seed and would be empty after it runs.
             librarySort = app.settingsStore.librarySort,
             librarySortDescending = app.settingsStore.librarySortDescending,
             keepScreenOn = app.settingsStore.keepScreenOn,
@@ -254,6 +257,7 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             discordShowWhenPaused = app.settingsStore.discordShowWhenPaused,
         )
         knownDownloadErrors = offlineState.errors.keys
+        loadFavoriteIds()
         refreshPlaylists()
         viewModelScope.launch {
             app.offlineDownloadManager.state.collect { downloads ->

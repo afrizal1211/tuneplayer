@@ -106,7 +106,7 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         eqBandFreqs = AudioEffects.UI_BAND_FREQS_HZ,
         eqBandRange = AudioEffects.UI_BAND_RANGE_MB,
         eqPreset = settings.eqPreset,
-        favoriteIds = favoriteStore.favorites(),
+        // Likes come from Room, not the legacy prefs set.
         librarySort = settings.librarySort,
         librarySortDescending = settings.librarySortDescending,
         gridLayout = settings.gridLayout,
@@ -129,6 +129,7 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         discordTokenSaved = settings.discordToken != null,
     )
     app.syncDiscordRpc()
+    loadFavoriteIds()
     refreshHistoryTracks()
     refreshPlaylists()
     LogCatcher.d(TAG, "reloaded stores after restore")

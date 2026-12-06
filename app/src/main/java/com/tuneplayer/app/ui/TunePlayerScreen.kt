@@ -444,9 +444,9 @@ fun TunePlayerScreen(
                 )
 
                 Screens.Liked.route -> {
-                    val favoriteTracks = state.localTracks.filter { it.id in state.favoriteIds } +
-                        state.searchResults.filter { it.id in state.favoriteIds } +
-                        state.downloadedTracks.filter { it.id in state.favoriteIds }
+                    // Resolved from Room by loadFavoriteIds(); filtering the
+                    // on-screen lists lost any liked track that was not loaded.
+                    val favoriteTracks = state.favoriteTracks
                     FavoritesScreen(
                         tracks = favoriteTracks,
                         favoriteIds = state.favoriteIds,

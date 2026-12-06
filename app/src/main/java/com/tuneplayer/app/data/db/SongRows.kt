@@ -38,3 +38,15 @@ internal suspend fun DatabaseDao.setLikeFlag(track: Track, liked: Boolean) {
     insertSongIfAbsent(SongEntity.fromTrack(track))
     setLiked(track.id, liked)
 }
+
+/**
+ * Marks an id as liked without a [Track] to describe it.
+ *
+ * Used by the one-time import of the legacy prefs set: the id is known but the
+ * metadata is not, and a placeholder row is enough for `likedSongIds` to return
+ * it. Playing the track later fills the row in.
+ */
+internal suspend fun DatabaseDao.insertLikeById(id: String) {
+    insertSongIfAbsent(SongEntity(id = id, title = "", artist = ""))
+    setLiked(id, true)
+}
