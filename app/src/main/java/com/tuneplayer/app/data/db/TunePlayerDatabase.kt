@@ -14,10 +14,8 @@ import androidx.room.TypeConverters
         PlayCountEntity::class,
         SearchHistoryEntity::class,
         EventEntity::class,
-        FormatEntity::class,
-        LyricsEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -35,7 +33,7 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
                     TunePlayerDatabase::class.java,
                     "tuneplayer.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build().also { instance = it }
             }
 
@@ -44,6 +42,24 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
          * Room auto-creates the new indices during migration; the prune
          * keeps old installs from carrying an ever-growing event table.
          */
+        /**
+         * v4: drop the `format` and `lyrics` tables.
+         *
+         * Both were declared, exported, and never written or read by the running
+         * app. Lyrics live in `LyricsCache` (a preferences file read
+         * synchronously when the track changes, which a suspend DAO read could
+         * not do); stream format details come from the player's own `Tracks`
+         * callback and are not cached at all. Keeping empty tables made a reader
+         * believe both were supported.
+         */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // No data can be lost: nothing in these tables was ever written.
+                db.execSQL("DROP TABLE IF EXISTS `format`")
+                db.execSQL("DROP TABLE IF EXISTS `lyrics`")
+            }
+        }
+
         /**
          * v3: index the `playlist_song_map.songId` foreign key.
          *

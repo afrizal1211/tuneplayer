@@ -65,6 +65,43 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate3To4_dropsTheUnusedTablesAndKeepsEverythingElse() {
+        helper.createDatabase(dbName, 3).use { v3 ->
+            v3.execSQL(
+                "INSERT INTO song (id, title, artist, album, durationMs, artworkUri, " +
+                    "mediaUri, videoId, isLocal, isVideo, liked, inLibrary, dateAdded, playTime) " +
+                    "VALUES ('yt:1', 'Title', 'Artist', '', 180000, '', '', 'vid1', 0, 0, 1, 0, 0, 5000)",
+            )
+            // The tables being dropped; a row shows the drop does not fail with
+            // data present, which is the case a plain DELETE would miss.
+            v3.execSQL("INSERT INTO lyrics (songId, source, timed, content, syncedBy) VALUES ('yt:1', 'YouTube', 0, 'text', '')")
+            v3.execSQL(
+                "INSERT INTO format (id, itag, mimeType, codecs, bitrate, sampleRate, contentLength, playbackUrl) " +
+                    "VALUES ('yt:1', 251, 'audio/webm', 'opus', 128000, 48000, 1, NULL)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            dbName,
+            4,
+            true,
+            TunePlayerDatabase.MIGRATION_3_4,
+        ).use { v4 ->
+            v4.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('lyrics', 'format')",
+            ).use { cursor ->
+                assertEquals(0, cursor.count)
+            }
+            // A dropped table must not take the song or its history with it.
+            v4.query("SELECT liked, playTime FROM song WHERE id = 'yt:1'").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(1, cursor.getInt(0))
+                assertEquals(5000L, cursor.getLong(1))
+            }
+        }
+    }
+
+    @Test
     fun migrate1To2_keepsPlayDataAndAddsEventIndex() {
         helper.createDatabase(dbName, 1).use { v1 ->
             v1.execSQL(

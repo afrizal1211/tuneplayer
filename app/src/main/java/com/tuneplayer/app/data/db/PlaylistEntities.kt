@@ -76,24 +76,3 @@ data class EventEntity(
     @ColumnInfo(index = true) val timestamp: Long,
     val playTime: Long,
 )
-
-@Entity(tableName = "format")
-data class FormatEntity(
-    @PrimaryKey val id: String,
-    val itag: Int = 0,
-    val mimeType: String = "",
-    val codecs: String = "",
-    val bitrate: Int = 0,
-    val sampleRate: Int? = null,
-    val contentLength: Long = 0L,
-    val playbackUrl: String? = null,
-)
-
-@Entity(tableName = "lyrics")
-data class LyricsEntity(
-    @PrimaryKey val songId: String,
-    val source: String = "",
-    val timed: Boolean = false,
-    val content: String = "",
-    val syncedBy: String = "",
-)
