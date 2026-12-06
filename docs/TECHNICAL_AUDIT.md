@@ -42,7 +42,7 @@ Severity scale:
 | N2 | S3 | 80-field state in one `mutableStateOf` recomposes broadly | Partly fixed |
 | N3 | S4 | Hand-rolled string navigation instead of a typed graph | Accepted |
 | O1 | S3 | Missing `values-ja` translations for 21 strings | **Fixed** |
-| P1 | S4 | No instrumentation tests; no Room migration test | Partly fixed |
+| P1 | S4 | No instrumentation tests; no Room migration test; playback never exercised | **Fixed** |
 | Q1 | S4 | No `README`, `LICENSE`, or `docs/` before this change | **Fixed** (docs) |
 | R1 | S2 | A YouTube queue reached the player as one item; playback stopped after it | **Fixed** |
 | R2 | S2 | Every play and playlist add reset `playTime`, `liked`, `inLibrary`, `dateAdded` | **Fixed** |
@@ -644,31 +644,29 @@ reports zero missing and zero extra.
 
 ## P. Testing
 
-### P1 — No Android-runtime tests (S4, partly fixed)
+### P1 — No Android-runtime tests (S4, fixed)
 
-160 JVM tests across 26 suites, all pure logic, plus 4 instrumentation tests
-added in phase 2 and executed on an API 34 emulator in CI:
+160 JVM tests across 26 suites, all pure logic, plus 19 instrumentation tests
+across 5 classes executed on an API 34 emulator in CI:
 
-- `MigrationTest` builds the v1 schema from the exported JSON, runs
-  `MIGRATION_1_2`, and asserts `liked`, `inLibrary`, and `playTime` survive and
-  the `index_event_timestamp` index exists.
-- `SongMetadataPreservationTest` pins the rule that playback and playlist writes
-  refresh descriptive columns only, against an in-memory database.
+| Class | Covers |
+| --- | --- |
+| `MigrationTest` | v1→v2, v2→v3, v3→v4 with seeded rows |
+| `SongMetadataPreservationTest` | the insert/refresh split does not reset `playTime` or `liked` |
+| `FavoritesInRoomTest` | the liked read path, the toggle, the placeholder import |
+| `CredentialVaultTest` | Keystore round-trip, marked fallback, legacy read, sign-out |
+| `PlaybackServiceSmokeTest` | a real `MediaController` plays a file through the real service and reports play/pause; a two-item queue advances |
 
-Still unexercised:
+`PlaybackServiceSmokeTest` closes the gap this audit opened with: every earlier
+statement about the service was reasoned from the Media3 contract. It now starts
+the service, connects a controller, hands it a generated silent WAV, and asserts
+the player reports playing then paused, plus that `seekToNextMediaItem` moves a
+two-item queue.
 
-- the `PlaybackService` lifecycle or the crossfade handoff against a real
-  `ExoPlayer`,
-- Compose screens, navigation, or the permission flow.
-
-`PlaybackServiceTest.kt` is named for the service but tests only the pure helper
-functions beside it. That is disclosed in the file itself.
-
-Consequence for this audit: the database layer is now verified on a device. The
-playback engine is still verified only by compilation and pure-logic tests, so
-statements like "the notification now appears" are reasoned from the Media3
-contract, not observed. Anything that needs a device is marked that way in the
-changelog.
+What it does not cover, and still needs a device with audio: the crossfade
+handoff (two decoders and real timing), audio focus loss taken by another app,
+Bluetooth transport controls, and the notification's transport buttons. Those
+remain reasoned rather than observed.
 
 ## Q. Repository hygiene
 
@@ -712,17 +710,25 @@ BUILD SUCCESSFUL
 
 Phase 2, run [47606103340](https://github.com/afrizal1211/tuneplayer/actions/runs/47606103340): 160 JVM tests, 10 instrumentation tests, R8 green.
 
-Phase 3, run [47626675326](https://github.com/afrizal1211/tuneplayer/actions/runs/47626675326) at `b1937fd`:
+Phase 3, run [47633076003](https://github.com/afrizal1211/tuneplayer/actions/runs/47633076003) at `fe994ad`:
 
 ```
 Build Debug APK            success   tests=160 failures=0 errors=0 skipped=0 suites=26
-Instrumentation Tests      success   tests=17 failures=0 errors=0 skipped=0 classes=4
+Instrumentation Tests      success   tests=19 failures=0 errors=0 skipped=0 classes=5
   ran: com.tuneplayer.app.data.db.MigrationTest            (v1->v2, v2->v3, v3->v4)
   ran: com.tuneplayer.app.data.db.SongMetadataPreservationTest
   ran: com.tuneplayer.app.data.db.FavoritesInRoomTest      (4 cases)
   ran: com.tuneplayer.app.data.prefs.CredentialVaultTest   (6 cases)
+  ran: com.tuneplayer.app.playback.PlaybackServiceSmokeTest (2 cases)
 Build Pre-Release APK      success   (minifyReleaseWithR8, lintVitalRelease)
 ```
+
+Two failures along the way, both in the new playback test and both instructive.
+The first attempt called `MediaController.release()` from `tearDown` on the
+instrumentation thread, which throws `IllegalStateException` because the
+controller verifies its application thread; the cases reported as failures after
+0.1s, too fast to have waited on anything. Moving every controller call onto
+`runOnMainSync` fixed it, and the assertions then ran for real.
 
 The v3 migration test failed on its first run with `Missing file: .../3.json`:
 `MigrationTestHelper` loads the export from the test APK, and the schema for a
@@ -760,11 +766,14 @@ Additional checks:
   behind are used inside a `@Transaction` body or by a test.
 
 Not verified on a device: the notification-permission prompt, permission timing,
-the local-error banner and its skip behaviour, shuffled-queue restore, crossfade
-after the listener changes, and the Keystore key-invalidation path on real
-hardware. The emulator covers Room, the insert paths, and the Keystore
-crypt/decrypt round-trip; the invalidation branch itself cannot be triggered on
-purpose. This is the gap a reviewer should treat as unconfirmed.
+the local-error banner and its skip behaviour, shuffled-queue restore across a
+real process death, the crossfade handoff, audio focus loss taken by another app,
+and the Keystore key-invalidation path on real hardware.
+
+The emulator now covers Room (all migrations), the insert paths, the Keystore
+crypt/decrypt round-trip, and a real service playing a real file with a real
+controller. That is the playback engine's first end-to-end check; the invalidation
+branch and crossfade timing cannot be triggered on purpose in a test. This is the gap a reviewer should treat as unconfirmed.
 
 ## 10. Severity of what remains
 
