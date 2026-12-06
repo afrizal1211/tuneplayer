@@ -40,13 +40,15 @@ working player from one that stalls.
 
 `versionCode` from the commit count is why the CI clone depth matters:
 `actions/checkout` defaults to `fetch-depth: 1`, which reports `1` for every
-build. Fixed in the working tree (finding **B1** in `TECHNICAL_AUDIT.md`).
+build. Fixed on all three checkouts (finding **B1** in `TECHNICAL_AUDIT.md`).
 
 ## 3. Source layout
 
-One Gradle module, `:app`. 92 Kotlin files and 16,148 lines under
-`app/src/main/java`; 18 test files and 1,736 lines under `app/src/test`.
-Package root is `com.tuneplayer.app`.
+One Gradle module, `:app`. Kotlin sources under `app/src/main/java`, JVM tests
+under `app/src/test`, instrumented tests under `app/src/androidTest` (added in
+phase 2; `testInstrumentationRunner` is `AndroidJUnitRunner` and the Room
+schemas are packaged into the androidTest assets). Package root is
+`com.tuneplayer.app`.
 
     com.tuneplayer.app
       MainActivity              Compose host, deep-link intent parsing
@@ -63,13 +65,14 @@ Package root is `com.tuneplayer.app`.
         downloads/               HTTP to app-private storage
         lyrics/                  Four sources, parser, on-device cache
         db/                      Room: 8 tables, v2, exported schema, legacy importer
-        prefs/                   SharedPreferences stores
+        prefs/                   SharedPreferences stores, CredentialVault
         discord/                 Gateway RPC client and presence policy
         backup/                  Whole-prefs JSON export/import
       ui/
         TunePlayerScreen         Hand-rolled route back stack; all screens wired here
         Screens                  Sealed route catalogue
-        TunePlayerViewModel      80-field TunePlayerUiState, one instance
+        PlaybackProgress         Position/duration outside the state object
+      TunePlayerViewModel      78-field TunePlayerUiState, one instance
         viewmodel/               Extension-function mixins, one per concern
         screens/                 Library, YouTube, Queue, Liked, History, Playlists,
                                  Stats, Downloads, Settings, Detail
@@ -87,16 +90,18 @@ Package root is `com.tuneplayer.app`.
 2. `ui/viewmodel/PlaybackController.kt` decides the queue: an existing queue is
    kept and the tapped track inserted after the current item; an empty queue is
    seeded from the visible library.
-3. `pushQueueToPlayer` builds one `MediaItem` per track that already has a URI.
-   Local tracks always do.
+3. `pushQueueToPlayer` builds a `MediaItem` for the contiguous run of entries
+   around the tapped one that already has a URI. Local tracks always do.
 4. A `MediaController` sends `setMediaItems` to `PlaybackService`, which owns the
    real `ExoPlayer`.
-5. The session reports back; `PlaybackController` mirrors position, duration, and
-   state into `uiState` on a 250 ms poll.
+5. The session reports back; `PlaybackController` mirrors playing/buffering state
+   into `uiState`, and position/duration into `PlaybackProgress`, on a 250 ms
+   poll.
 
 ### 4.2 Tapping a YouTube song
 
-Same steps, except that a YouTube track has no URI until it is resolved:
+Same steps, except that a YouTube track has no URI until it is resolved, so the
+player receives the current item and one resolved entry ahead:
 
 1. `YouTubeMusicRepository.resolveStream(videoId)` tries the InnerTube clients
    in order, probes the returned URL, and returns a stream carrying the audio
@@ -106,6 +111,10 @@ Same steps, except that a YouTube track has no URI until it is resolved:
    `StreamHeaderDataSource` can replay them per request.
 3. A later 403 means the URL expired. `PlaybackErrorHandler` re-resolves once
    and seeks back. Two failures on the same item skip it.
+4. `prefetchNextQueueEntry` resolves the next queue entry on each transition and
+   appends it, so the player always has one item buffered. If the player reports
+   `ENDED` while tracks remain, `advanceAfterTrackEnded` continues from the
+   queue.
 
 ### 4.3 Crossfade and automix
 
@@ -120,7 +129,8 @@ unknown.
 
 | Data | Store | Notes |
 | --- | --- | --- |
-| Settings | SharedPreferences `tuneplayer_settings` | Also holds YouTube cookie and Discord token |
+| Settings | SharedPreferences `tuneplayer_settings` | Scalars; legacy plaintext copy of the cookie, read once |
+| Credentials | SharedPreferences `tuneplayer_credentials` behind `CredentialVault` | AES-GCM, Keystore-held key, excluded from backup |
 | Favourites | SharedPreferences `tuneplayer_favorites` | Migrated to Room once |
 | Playlists | Room `playlist` + `playlist_song_map` | Legacy JSON imported once |
 | Play counts and time | Room `play_count`, `song.playTime`, `event` | `playTime` is measured, not estimated |
@@ -133,14 +143,18 @@ Room exports schemas to `app/schemas/…`. v1 to v2 added an index on
 
 ## 6. Test inventory
 
-All tests are JVM unit tests: 151 across 24 suites, covering pure logic only —
-JSON parsers, the transition planner, queue-restore rules, lyrics parsing and
-focus, EQ presets, artwork palette maths, Discord presence policy, and the legacy
-migrator.
+JVM: 160 tests across 26 suites, pure logic — JSON parsers, the transition
+planner, queue-restore rules and order merging, lyrics parsing and focus, EQ
+presets, artwork palette maths, Discord presence policy, the legacy migrator,
+and the two new state holders.
 
-There is no `androidTest` source set, no Compose UI test, no Room migration test,
-and no test that touches a real `ExoPlayer`. Anything needing an Android runtime
-is verified by hand.
+Instrumentation (`app/src/androidTest`, run on an API 34 emulator in CI):
+`MigrationTest` verifies v1→v2 keeps user columns and creates the event index;
+`SongMetadataPreservationTest` verifies the insert/refresh split does not reset
+`playTime` or `liked`.
+
+Still absent: a Compose UI test, a back-stack test, and any test that touches a
+real `ExoPlayer`. The playback engine remains verified by hand.
 
 ## 7. What the project does well
 
@@ -156,15 +170,18 @@ is verified by hand.
 
 ## 8. What it costs
 
-- One `ViewModel` with an 80-field state object and an 8-field extension-mixin
-  split. Every screen reads the whole state, so a position tick can recompose
-  more than it needs to.
+- One `ViewModel` with a 78-field state object and an 8-file extension-mixin
+  split. Every screen reads the whole state; the 4 Hz position tick no longer
+  writes into it (that lives in `PlaybackProgress`), but a settings change still
+  re-checks every reader.
 - No dependency injection. Singletons hang off `TunePlayerApp` as `by lazy`
   properties; consumers cast the `Application` to reach them.
 - Navigation is a `List<String>` in `rememberSaveable`, not Navigation-Compose,
   so route arguments are string-encoded and results pass through shared state.
-- Two persistence idioms (Room and SharedPreferences) with no stated rule for
-  which data belongs where.
+- Two persistence idioms (Room and SharedPreferences), now with a stated rule:
+  Room for structured data, prefs for scalars, `CredentialVault` for secrets.
+  Favourites are still read from prefs with a Room mirror, which is the one
+  place the rule is not finished (roadmap R-4).
 
 These are structural, not defects. `IMPROVEMENT_ROADMAP.md` sequences what is
 worth changing and what is worth leaving alone.
