@@ -43,30 +43,15 @@ Ordered as it was implemented, which is also the order of risk removed.
 | `song.liked`, `search_history`, `format`, and `lyrics` were written only by the one-shot legacy importer | Favourites and search history have live writers; the dead tables were dropped from the DAO |
 | `ThemeController` held four independent flags, so an accent change invalidated every theme reader and was briefly visible with the old dark flag | One immutable `ThemeState`; a change is a single assignment |
 
-## 3. Next
+## 3. Phase 3 — completed
 
-### R-1. Encrypt the remaining session fields (S3, small)
+| Was | Now |
+| --- | --- |
+| `playlist_song_map.songId` unindexed behind a cascading foreign key, so every song delete scanned the map | `@ColumnInfo(index = true)` plus `MIGRATION_2_3`, schema v3, covered by `MigrationTest` |
+| The YouTube data-sync id and auth-user index sat in plain settings while the cookie was encrypted | Both in `CredentialVault`, cleared on sign-out |
+| The exported Room schema could only be produced by KSP, so a version bump had no committed JSON | The debug job uploads `app/schemas`, and the artifact is committed with the change |
 
-**What.** `CredentialVault` covers the cookie and the Discord token. The YouTube
-data-sync id and auth-user index still sit in `tuneplayer_settings.xml`. They
-are not bearer credentials on their own, but they belong with the cookie.
-
-**Trigger.** Next time the login flow is touched.
-
-**Cost.** One setter pair; the vault is already there.
-
-### R-2. Index `playlist_song_map.songId` (S3, small)
-
-**What.** The foreign key cascades on delete, and the child column has no index,
-so SQLite scans the whole map for every deleted song. The entity records this as
-a deliberate deferral. It needs schema v3 plus a migration, which is why it is
-not in phase 2.
-
-**Trigger.** A library large enough for song deletion to be noticeable, or the
-next schema change for any other reason — then take both at once.
-
-**Cost.** `@ColumnInfo(index = true)`, a `MIGRATION_2_3`, a bump to version 3,
-and one line in `MigrationTest`.
+## 4. Next
 
 ### R-3. One storage design for lyrics (S3)
 
@@ -105,7 +90,7 @@ contract, not observed.
 
 **Trigger.** Before a release that changes the crossfade or session code.
 
-## 4. Later — real, not urgent
+## 5. Later — real, not urgent
 
 ### R-6. Split the remaining UI state (S3)
 
@@ -134,7 +119,7 @@ The repository is public with no license, which means all-rights-reserved by
 default even though the code is readable. Choosing a license is the owner's
 decision.
 
-## 4. Won't do
+## 6. Won't do
 
 ### W-1. Replace the hand-rolled navigation with Navigation-Compose
 
@@ -170,20 +155,23 @@ Media3, Room, Ktor, Coil, and Compose are all doing exactly what the app needs.
 The audit found no case where a library was the problem; the problems were in
 how the app used them.
 
-## 5. Sequencing
+## 7. Sequencing
 
 ```
-Done        Security + CI + correctness fixes (this change set)
-Next        R-1 (progress state split)  ->  R-5 (delete dead DAO)  ->  R-4 (device tests)
-Later       R-2 (queue restore)  ->  R-3 (lyrics storage)  ->  R-6 (favourites/history)
-            ->  R-7 (credential encryption)
-Optional    R-8 (theme)  R-9 (license)  R-10 (local library)
+Done   Phase 1  security, CI, stats, queue persistence, local errors
+       Phase 2  remote queue, progress split, data integrity, credentials, tests
+       Phase 3  schema v3 index, session fields in the vault
+Next   R-3 (lyrics storage, pairs with the next schema change)
+       R-4 (make Room the favourites read path)
+       R-5 (playback smoke test on a real player)
+Later  R-6 (split the rest of the UI state), R-7 (library scanning), R-8 (license)
 ```
 
-R-4 is placed after R-1 and R-5 because the instrumentation suite is more useful
-once the surface it tests has stopped moving.
+R-3 goes first because it is the last piece of the two-designs-for-one-feature
+debt and it needs the same migration machinery phase 3 just built. R-5 is the
+only item that would close the "reasoned, not observed" gap on playback itself.
 
-## 6. How to verify a change here
+## 8. How to verify a change here
 
 Builds run in GitHub Actions, not on a developer machine:
 

@@ -199,13 +199,14 @@ YouTubeMusicRepository  LocalMusicRepository  OfflineDownloadManager  Room DAO
 `SongEntity.id` uses the same value, which is what lets a playlist store ids and
 resolve them later.
 
-### 5.2 Room schema (v2)
+### 5.2 Room schema (v3)
 
 ```
 song(id PK, title, artist, album, durationMs, artworkUri, mediaUri,
      videoId, isLocal, isVideo, liked, inLibrary, dateAdded, playTime)
 playlist(id PK, name, createdAt, position)
 playlist_song_map(rowId PK, playlistId FK->playlist, songId FK->song, position)
+                                    idx(playlistId), idx(songId)
 play_count(songId, year, month) PK composite, count
 event(id PK, songId FK->song, timestamp, playTime)   idx(songId), idx(timestamp)
 search_history(id PK, query, timestamp)
@@ -215,11 +216,17 @@ lyrics(songId PK, ...)
 
 `format` and `lyrics` exist in the schema and have no access path from the
 running app: their DAO methods were removed in phase 2, and the tables stay until
-a schema v3 migration can drop them (audit finding **L1**, roadmap R-3).
+a later migration can drop them (audit finding **L1**, roadmap R-3).
 
-`playlist_song_map.songId` declares a cascading foreign key but is **not**
-indexed, so deleting a song scans the whole map. Known and deliberate: the fix is
-schema v3 (roadmap R-2).
+Both `playlist_song_map` foreign keys are indexed since v3. The `songId` one
+matters: it cascades on delete, so an unindexed child column meant a full scan
+of the map for every deleted song.
+
+Migrations live in `TunePlayerDatabase` (`MIGRATION_1_2`, `MIGRATION_2_3`) and
+each has a case in `MigrationTest`, which opens the old schema from the exported
+JSON and validates the upgraded one. Room writes the export under
+`app/schemas/`; it can only be produced by KSP, so CI uploads it as
+`room-schemas` and the file is committed with the change.
 
 ### 5.2.1 Two write rules
 
