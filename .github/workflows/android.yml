@@ -49,7 +49,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build and test
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace
+        run: .github/scripts/gradle-retry.sh ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace
 
       # Gradle prints nothing about test counts on success, so a suite that
       # silently stopped running is indistinguishable from a green build.
@@ -139,7 +139,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          script: .github/scripts/gradle-retry.sh ./gradlew :app:connectedDebugAndroidTest --stacktrace
 
       - name: Report instrumentation results
         if: always()
@@ -229,7 +229,7 @@ jobs:
           TUNEPLAYER_STORE_PASSWORD: ${{ secrets.TUNEPLAYER_STORE_PASSWORD }}
           TUNEPLAYER_KEY_ALIAS: ${{ secrets.TUNEPLAYER_KEY_ALIAS }}
           TUNEPLAYER_KEY_PASSWORD: ${{ secrets.TUNEPLAYER_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: .github/scripts/gradle-retry.sh ./gradlew :app:assembleRelease --stacktrace
 
       - name: Upload pre-release APK
         uses: actions/upload-artifact@v4
@@ -289,7 +289,7 @@ jobs:
           TUNEPLAYER_STORE_PASSWORD: ${{ secrets.TUNEPLAYER_STORE_PASSWORD }}
           TUNEPLAYER_KEY_ALIAS: ${{ secrets.TUNEPLAYER_KEY_ALIAS }}
           TUNEPLAYER_KEY_PASSWORD: ${{ secrets.TUNEPLAYER_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: .github/scripts/gradle-retry.sh ./gradlew :app:assembleRelease --stacktrace
 
       - name: Create GitHub Release and upload APK
         uses: softprops/action-gh-release@v1
