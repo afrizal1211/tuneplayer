@@ -15,7 +15,7 @@ fourth:
 |                ui/components/*, ui/theme/*                     |
 +---------------------------------------------------------------+
 |  State         TunePlayerViewModel + extension-function mixins |
-|                one TunePlayerUiState (80 fields)               |
+|                TunePlayerUiState (78 fields) + PlaybackProgress|
 |                ui/TunePlayerViewModel.kt, ui/viewmodel/*        |
 +---------------------------------------------------------------+
 |  Session       MediaController client -> PlaybackService        |
@@ -92,7 +92,7 @@ than the user can perceive. Anything polled belongs in its own holder.
 
 ### 3.1 The mixin pattern
 
-The 80-field state would otherwise sit in one 3,000-line class. Instead the
+The 78-field state would otherwise sit in one 3,000-line class. Instead the
 class body holds only fields, and behaviour is added as internal extension
 functions grouped by concern:
 

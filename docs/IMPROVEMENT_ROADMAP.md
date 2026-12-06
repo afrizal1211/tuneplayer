@@ -35,7 +35,7 @@ Ordered as it was implemented, which is also the order of risk removed.
 | A YouTube queue reached the player as one item, because every entry without a resolved URI was skipped; playback stopped after it | The player gets the contiguous run of playable entries; the next remote entry is resolved and appended on each transition |
 | A restored queue dropped every YouTube track that was not downloaded | Ids resolve from the `song` table as well, in the saved order |
 | Queue sync appended unplayed ids at the end, scrambling the order | The saved order is kept when the player holds a subsequence of it; a real shuffle still wins |
-| The 250 ms position poll copied the whole 80-field state, recomposing every reader 4×/s | `PlaybackProgress` holds position and duration; only the progress consumers recompose |
+| The 250 ms position poll wrote into the shared 80-field state, so every reader was re-checked 4×/s | `PlaybackProgress` holds position and duration; only the progress consumers recompose |
 | No Android-runtime tests; the Room migration and insert paths were only reasoned about | `androidTest` with a v1→v2 migration test and a metadata-preservation test, run on an emulator in CI |
 | Every play and every playlist add reset `playTime`, `liked`, `inLibrary`, and `dateAdded` (plain upsert of `fromTrack`) | `insertSongIfAbsent` then `refreshSongMetadata`, which touches descriptive columns only |
 | YouTube cookie and Discord token were plaintext in prefs | Encrypted with a Keystore-held AES key in `tuneplayer_credentials.xml`; plaintext copy deleted on first write |
