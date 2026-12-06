@@ -17,6 +17,7 @@
     <application
         android:name=".TunePlayerApp"
         android:allowBackup="true"
+        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/backup_rules"
         android:fullBackupContent="@xml/backup_rules_legacy"
         android:icon="@drawable/ic_launcher"
