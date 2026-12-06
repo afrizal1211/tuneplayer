@@ -34,7 +34,7 @@ Severity scale:
 | I1 | S3 | `RESOLVED_HEADERS` map grew forever and was never read | **Fixed** |
 | J1 | S4 | `AudioEffects.setBandLevel` had no caller | **Fixed** |
 | K1 | S4 | `Screens.mainItems` / `overflowItems` unused | **Fixed** |
-| L1 | S3 | `format` and `lyrics` Room tables never written | Partly fixed |
+| L1 | S3 | `format` and `lyrics` Room tables never written | **Fixed** (v4) |
 | L2 | S3 | DAO methods with no caller | **Fixed** |
 | L3 | S4 | Legacy prefs stores still read alongside Room | Partly fixed |
 | M1 | S2 | No `POST_NOTIFICATIONS` handling meant no lock-screen controls (see F2) | **Fixed** |
@@ -470,23 +470,25 @@ The artifact is now committed with the change.
 
 ## L. Persistence (partly open)
 
-### L1 — Room tables `format` and `lyrics` are never written (S3, part fixed)
+### L1 — Room tables `format` and `lyrics` were never written (S3, fixed)
 
-Both are declared, migrated, and exported in the schema
-(`app/schemas/…/2.json`). Phase 2 removed their DAO accessors (`upsertFormat`,
-`format`, `upsertLyrics`, `lyrics`, `clearLyrics`) because none had a caller and
-the cleared accessors made the situation look supported. The tables themselves
-remain until a schema v4 migration can drop them together with the lyrics
-storage decision (R-3); v3 is spent on the foreign-key index.
+Both were declared, migrated, and exported in the schema, with only the DAO
+accessors keeping them company. Nothing wrote them and nothing read them.
 
-The lyrics feature works, just not through Room: `LyricsCache` keeps text in
-`tuneplayer_lyrics_cache`. So the app carries two storage designs for one
-feature, and the schema grows for a table nothing fills.
+Phase 2 removed the accessors, which made the situation honest but left two empty
+tables in the database. Phase 3 finished it: `MIGRATION_3_4` drops both, schema
+v4.
 
-Not fixed here because removing a table needs a schema migration (v4, since v3
-is taken) and a decision: either finish the Room path (better queries, one cache) or drop both
-tables. Deleting the entity without a migration would be a runtime crash for
-existing installs.
+The decision was abandon, not finish. Lyrics live in `LyricsCache` — a
+preferences file read synchronously on the track-change path, where a suspend DAO
+read would have to be threaded through `loadLyrics`, `prefetchLyrics`, and
+`resolveLyrics`. Stream format details are not cached anywhere: they arrive on the
+player's `Tracks` callback and are displayed, so a `format` table has no reader
+even in principle.
+
+`MigrationTest.migrate3To4_dropsTheUnusedTablesAndKeepsEverythingElse` seeds a row
+in each table before upgrading, so the drop is proven to work with data present
+and to leave the song row and its play history untouched.
 
 ### L2 — DAO methods with no caller (S3, mostly fixed)
 
