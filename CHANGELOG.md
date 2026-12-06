@@ -6,8 +6,8 @@ is `versionName` in `app/build.gradle.kts`.
 ## [Unreleased] — audit pass on 1.0.14
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 17 instrumentation tests in
-4 classes, all green, plus a successful R8 release build. Exact runs are cited in
+change set, CI reports 160 JVM tests in 26 suites and 19 instrumentation tests in
+5 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
 ### Security
@@ -271,6 +271,23 @@ session fields were the last plaintext pieces of the YouTube session.
   `MigrationTestHelper` reads it from the test APK, so a new schema version has
   to be committed before the test can open it — the first run of the v3 test
   failed with `Missing file: .../3.json` for exactly that reason.
+
+## Phase 3.3 — the playback engine gets an end-to-end check
+
+### Added
+
+- **`PlaybackServiceSmokeTest`.** Starts the real `PlaybackService`, connects a
+  real `MediaController`, and plays a WAV generated in the test. Asserts the
+  player reports playing, then paused, and that a two-item queue advances on
+  `seekToNextMediaItem`. Every previous claim about the service was reasoned from
+  the Media3 contract; this is the first that is observed.
+- Instrumentation is now 19 tests across 5 classes.
+
+### Not covered, still reasoned
+
+The crossfade handoff (two decoders and real timing), audio focus loss taken by
+another app, Bluetooth transport, and the notification's buttons. These need a
+real audio route.
 
 ## Phase 3.2 — likes and history read from Room
 
