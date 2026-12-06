@@ -235,9 +235,10 @@ JSON and validates the upgraded one. Room writes the export under
    `dateAdded = 0`), and a plain `@Upsert` replaces the row, so it erases the
    user's history. Use `recordSongMetadata` (`data/db/SongRows.kt`): insert when
    absent, then refresh descriptive columns only.
-2. **Favourites and search history write both places.** Prefs are the read path;
-   Room is the mirror (`setLikeFlag`, `insertSearchHistory`). Until R-4 finishes
-   the move, a new write site must do both or the mirror silently drifts.
+2. **Likes and search history live in Room.** `song.liked` and `search_history`
+   are the authority (`setLikeFlag`, `likedSongIds`, `recentSearchQueries`).
+   The prefs copies are migration seeds: read once, imported, cleared. Do not
+   add a prefs writer for either; a new write site goes through the DAO.
 
 ### 5.3 SharedPreferences
 

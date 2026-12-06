@@ -188,8 +188,8 @@ real `ExoPlayer`. The playback engine remains verified by hand.
   so route arguments are string-encoded and results pass through shared state.
 - Two persistence idioms (Room and SharedPreferences), now with a stated rule:
   Room for structured data, prefs for scalars, `CredentialVault` for secrets.
-  Favourites are still read from prefs with a Room mirror, which is the one
-  place the rule is not finished (roadmap R-4).
+  Likes and search history moved to Room, leaving one prefs list — recent-play
+  ids — which is read on the track-change path and has no query needs.
 
 These are structural, not defects. `IMPROVEMENT_ROADMAP.md` sequences what is
 worth changing and what is worth leaving alone.

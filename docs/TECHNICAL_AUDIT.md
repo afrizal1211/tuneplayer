@@ -36,7 +36,7 @@ Severity scale:
 | K1 | S4 | `Screens.mainItems` / `overflowItems` unused | **Fixed** |
 | L1 | S3 | `format` and `lyrics` Room tables never written | **Fixed** (v4) |
 | L2 | S3 | DAO methods with no caller | **Fixed** |
-| L3 | S4 | Legacy prefs stores still read alongside Room | **Fixed** (likes; history ids remain) |
+| L3 | S4 | Legacy prefs stores still read alongside Room | **Fixed** (likes + search history; play-history ids remain by design) |
 | M1 | S2 | No `POST_NOTIFICATIONS` handling meant no lock-screen controls (see F2) | **Fixed** |
 | N1 | S3 | `ThemeController` is a process-global `mutableStateOf` outside Compose | Partly fixed |
 | N2 | S3 | 80-field state in one `mutableStateOf` recomposes broadly | Partly fixed |
@@ -52,6 +52,7 @@ Severity scale:
 | R6 | S4 | `playlist_song_map.songId` unindexed behind a cascading foreign key | **Fixed** (schema v3) |
 | R7 | S2 | Sign-out left the encrypted credential on disk and the user signed in | **Fixed** |
 | R8 | S2 | Liked tab and history lost any track not currently loaded | **Fixed** |
+| R9 | S3 | `search_history` was written and never read | **Fixed** |
 
 ## A. Security and privacy
 
@@ -473,7 +474,23 @@ authority exposed it, because now there was a row to show.
 Fixed by resolving both from Room: `favoriteTracks` in the UI state is built
 from `songsByIds(likedSongIds())`, and history resolves memory-first, then Room.
 
-### V8 — The unindexed cascading foreign key (S4, fixed in phase 3)
+### V8 — Search history was mirrored and never read (S3, fixed)
+
+`search_history` got a writer in phase 2 and no reader. `SettingsStore` stayed
+the read path, so a cleared prefs file lost the suggestions while the table kept
+them, and the history could not be queried by date.
+
+Phase 3 read the table instead: `recentSearchQueries()`, imported from the prefs
+list once and then cleared, matching what likes did. The prefs cap and the SQL
+`LIMIT` are now one constant so they cannot disagree.
+
+Also worth recording: `SearchHistoryLogicTest` re-implemented the dedupe
+expression inline instead of calling it, so it asserted that a copy of the code
+equals itself. The rule moved to `updatedSearchHistory()` and the test now calls
+it, which is the only reason the cap and "promote instead of duplicate" cases
+were worth adding.
+
+### V9 — The unindexed cascading foreign key (S4, fixed in phase 3)
 
 `playlist_song_map.songId` is a child column of a cascading foreign key with no
 index, so SQLite scans the map for every deleted song. Adding `@ColumnInfo(index
@@ -525,20 +542,23 @@ only way a test reads back a row (`song()`).
 
 `insertSearchHistory()`, `recentSearches()`, `likedSongs()`, and
 `setLiked()` were kept and given real writers instead, which is why they are no
-longer listed above: see L3 and R-4.
+longer listed above: see L3.
 
-### L3 — Legacy prefs stores are written alongside Room (S4, likes fixed)
+### L3 — Legacy prefs stores are written alongside Room (S4, fixed)
 
 `LegacyJsonMigrator` imports `FavoriteStore`, `PlaylistStore`, and
-`PlayStatsStore` into Room once. Playlists then move to Room, but favourites
-still go to `FavoriteStore` (`PlaybackController.recordHistory`) and play counts
-still go to `PlayStatsStore` *and* Room.
+`PlayStatsStore` into Room once. Playlists moved to Room immediately; favourites
+and search history kept being read from prefs afterwards, so both existed twice
+and could drift.
 
-Phase 2 closed the worst part of the drift: toggling a favourite now sets
-`song.liked`, and committing or clearing a search writes and clears
-`search_history`. Both were previously written only by the one-shot legacy
-importer. Prefs remain the read path, so the mirror can still drift in one
-direction — that is R-4.
+Phase 2 gave both a Room writer. Phase 3 finished the move: `song.liked` is the
+authority for likes and `search_history` for queries, each imported from its
+prefs counterpart once and then the prefs copy is cleared. See V7 and V8.
+
+One prefs value remains by design: `FavoriteStore.history`, the recent-play id
+list. It is read on the track-change path and is a list of ids rather than
+queryable state, so it has no reason to be a table; `recordHistory` also writes
+each play to the `event` table, which is what stats read.
 
 `LegacyJsonMigratorTest` covers the import itself.
 

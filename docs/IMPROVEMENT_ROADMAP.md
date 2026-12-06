@@ -53,21 +53,9 @@ Ordered as it was implemented, which is also the order of risk removed.
 | `format` and `lyrics` tables existed with no writer and no reader | Dropped in `MIGRATION_3_4`, schema v4; lyrics stay in `LyricsCache`, which is what the app actually reads |
 | Likes lived only in a prefs string set, so a wipe lost them and SQL could not join them | `song.liked` is the authority; the old set is imported once and cleared |
 | The Liked tab and history dropped any track not currently loaded | Both resolve from Room, with memory checked first |
+| `search_history` was written and never read, so a cleared prefs file lost it | Room is the read path; prefs imported once and cleared |
 
 ## 4. Next
-
-### R-4. Move search history to Room as the read path (S4)
-
-**What.** Likes now read from Room. Search history still reads from
-`SettingsStore.searchHistory` (a separator-joined string) with a Room mirror
-written alongside. The same move applies: `recentSearches()` as `Flow`, prefs
-kept one version as a migration seed.
-
-**Why.** It is the last mirrored-but-not-read pair, and the pattern is now
-established twice.
-
-**Trigger.** A feature that wants to query history by date or join it with
-songs; otherwise the mirror is harmless.
 
 ### R-5. A playback smoke test on a real player (S4)
 
@@ -152,14 +140,13 @@ how the app used them.
 Done   Phase 1  security, CI, stats, queue persistence, local errors
        Phase 2  remote queue, progress split, data integrity, credentials, tests
        Phase 3  schema v3 index, v4 table drop, session fields in the vault
-Next   R-4 (make Room the favourites read path)
-       R-5 (playback smoke test on a real player)
+Next   R-5 (playback smoke test on a real player)
 Later  R-6 (split the rest of the UI state), R-7 (library scanning), R-8 (license)
 ```
 
-R-4 is next because it is the last piece of the two-designs-for-one-feature debt
-and the data is already mirrored, so the work is the read path. R-5 is the only
-item that would close the "reasoned, not observed" gap on playback itself.
+R-5 is next and is the only item left that would close the "reasoned, not
+observed" gap on playback itself; everything below it is feature work or a
+decision for the repository owner.
 
 ## 8. How to verify a change here
 
