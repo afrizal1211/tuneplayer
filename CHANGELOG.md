@@ -6,8 +6,8 @@ is `versionName` in `app/build.gradle.kts`.
 ## [Unreleased] — audit pass on 1.0.14
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 13 instrumentation tests in
-3 classes, all green, plus a successful R8 release build. Exact runs are cited in
+change set, CI reports 160 JVM tests in 26 suites and 17 instrumentation tests in
+4 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
 ### Security
@@ -271,6 +271,27 @@ session fields were the last plaintext pieces of the YouTube session.
   `MigrationTestHelper` reads it from the test APK, so a new schema version has
   to be committed before the test can open it — the first run of the v3 test
   failed with `Missing file: .../3.json` for exactly that reason.
+
+## Phase 3.2 — likes and history read from Room
+
+### Fixed
+
+- **Likes lived only in a preferences string set.** A prefs wipe lost every like,
+  and SQL could not join favourites with songs. `song.liked` is now the
+  authority. The toggle updates the in-memory set so the heart redraws
+  immediately, writes the row, and reverts if the write fails. The old set is
+  imported once and cleared.
+- **The Liked tab lost any track that was not on screen.** It was built by
+  filtering `localTracks + searchResults + downloadedTracks`, so a liked YouTube
+  track from a previous session was simply absent. Now resolved from Room.
+- **History dropped most of itself.** `refreshHistoryTracks` resolved the
+  recent-play ids against the same in-memory lists, so a real history of YouTube
+  tracks came back nearly empty. Resolves memory-first, then Room.
+
+### Added
+
+- `FavoritesInRoomTest` (4 cases): the read path, unlike, liking without
+  resetting `playTime`, and the placeholder import for an id with no metadata.
 
 ## Phase 3.1 — drop the unused tables
 

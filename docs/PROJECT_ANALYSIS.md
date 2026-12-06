@@ -131,7 +131,8 @@ unknown.
 | --- | --- | --- |
 | Settings | SharedPreferences `tuneplayer_settings` | Scalars; legacy plaintext copy of the cookie, read once |
 | Credentials | SharedPreferences `tuneplayer_credentials` behind `CredentialVault` | AES-GCM, Keystore-held key, excluded from backup |
-| Favourites | SharedPreferences `tuneplayer_favorites` | Migrated to Room once |
+| Favourites | Room `song.liked` | Read through `likedSongIds()`; the old prefs set is imported once and cleared |
+| Recent plays | SharedPreferences `tuneplayer_favorites` (history) | Ids only; resolved to tracks from memory, then Room |
 | Playlists | Room `playlist` + `playlist_song_map` | Legacy JSON imported once |
 | Play counts and time | Room `play_count`, `song.playTime`, `event` | `playTime` is measured, not estimated |
 | Queue | SharedPreferences `tuneplayer_queue` | Ids joined by `0x1F`, plus index and position |
@@ -152,12 +153,13 @@ planner, queue-restore rules and order merging, lyrics parsing and focus, EQ
 presets, artwork palette maths, Discord presence policy, the legacy migrator,
 and the two new state holders.
 
-Instrumentation (`app/src/androidTest`, run on an API 34 emulator in CI; 10 tests
-across 3 classes): `MigrationTest` verifies v1→v2 keeps user columns and creates
+Instrumentation (`app/src/androidTest`, run on an API 34 emulator in CI; 17 tests
+across 4 classes): `MigrationTest` verifies v1→v2 keeps user columns and creates
 the event index; `SongMetadataPreservationTest` verifies the insert/refresh split
 does not reset `playTime` or `liked`; `CredentialVaultTest` covers the Keystore
 round-trip, the marked plaintext fallback, the legacy unmarked read, and the
-sign-out path.
+sign-out path; `FavoritesInRoomTest` covers the liked read path, the toggle, and
+the placeholder import.
 
 Still absent: a Compose UI test, a back-stack test, and any test that touches a
 real `ExoPlayer`. The playback engine remains verified by hand.
