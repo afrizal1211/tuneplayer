@@ -79,6 +79,17 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      # Room writes the exported schema next to the sources, and it has to be
+      # committed for MigrationTestHelper to open the old version. Only the
+      # annotation processor can produce it, so it is uploaded from the build
+      # that generates it instead of being written by hand.
+      - name: Upload exported Room schemas
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schemas
+          path: app/schemas/**/*.json
+          if-no-files-found: error
+
   instrumentation:
     name: Instrumentation Tests
     runs-on: ubuntu-latest

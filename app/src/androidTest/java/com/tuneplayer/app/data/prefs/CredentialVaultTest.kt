@@ -83,8 +83,21 @@ class CredentialVaultTest {
         assertNull(settings.discordToken)
 
         settings.youtubeCookie = "SAPISID=abc"
+        settings.youtubeDataSyncId = "sync-id"
+        settings.youtubeAuthUser = "3"
         settings.clearYouTubeSession()
         assertNull(settings.youtubeCookie)
+        assertNull(settings.youtubeDataSyncId)
+        assertEquals("0", settings.youtubeAuthUser)
+    }
+
+    @Test
+    fun sessionIdentitySurvivesTheVault() {
+        val settings = SettingsStore(ApplicationProvider.getApplicationContext())
+        settings.youtubeDataSyncId = "CgsI-sync-id"
+        settings.youtubeAuthUser = "7"
+        assertEquals("CgsI-sync-id", settings.youtubeDataSyncId)
+        assertEquals("7", settings.youtubeAuthUser)
     }
 
     private fun prefs() = ApplicationProvider.getApplicationContext<android.content.Context>()

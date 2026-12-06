@@ -9,12 +9,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Checks the v1 to v2 migration against a real SQLite database.
+ * Checks the migrations against a real SQLite database.
  *
- * This is the one class of bug the JVM suite cannot catch: the migration ran
- * in every install that upgraded, but was only ever reasoned about. The test
- * builds the v1 schema from the exported JSON, opens it through the migration,
- * and checks that the queue/stats data survives.
+ * This is the one class of bug the JVM suite cannot catch: the migrations run
+ * in every install that upgraded, but were only ever reasoned about. Each test
+ * builds the old schema from the exported JSON, opens it through the migration,
+ * and checks that user data survives.
  */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
@@ -26,6 +26,43 @@ class MigrationTest {
     )
 
     private val dbName = "migration-test.db"
+
+    @Test
+    fun migrate2To3_keepsPlaylistRowsAndAddsSongIndex() {
+        helper.createDatabase(dbName, 2).use { v2 ->
+            v2.execSQL(
+                "INSERT INTO song (id, title, artist, album, durationMs, artworkUri, " +
+                    "mediaUri, videoId, isLocal, isVideo, liked, inLibrary, dateAdded, playTime) " +
+                    "VALUES ('yt:1', 'Title', 'Artist', '', 180000, '', '', 'vid1', 0, 0, 0, 0, 0, 0)",
+            )
+            v2.execSQL("INSERT INTO playlist (id, name, createdAt, position) VALUES ('p1', 'Mix', 1, 0)")
+            v2.execSQL(
+                "INSERT INTO playlist_song_map (playlistId, songId, position) VALUES ('p1', 'yt:1', 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            dbName,
+            3,
+            true,
+            TunePlayerDatabase.MIGRATION_1_2,
+            TunePlayerDatabase.MIGRATION_2_3,
+        ).use { v3 ->
+            // The row must survive the rebuild Room validates the schema against.
+            v3.query("SELECT position FROM playlist_song_map WHERE songId = 'yt:1'").use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+            // The point of the migration: the cascading FK child column is indexed.
+            v3.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' " +
+                    "AND name = 'index_playlist_song_map_songId'",
+            ).use { cursor ->
+                assertEquals(1, cursor.count)
+            }
+        }
+    }
 
     @Test
     fun migrate1To2_keepsPlayDataAndAddsEventIndex() {

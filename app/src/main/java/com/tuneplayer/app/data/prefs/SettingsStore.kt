@@ -163,16 +163,28 @@ class SettingsStore(context: Context) {
             vault.write(KEY_YOUTUBE_COOKIE, value)
         }
 
+    /**
+     * Part of the YouTube session identity: `X-Goog-DataSyncId` ties a request to
+     * the account the cookie belongs to. It travels with the cookie, so it is
+     * stored with it rather than in plain settings.
+     */
     var youtubeDataSyncId: String?
-        get() = prefs.getString(KEY_YOUTUBE_DATA_SYNC_ID, null)?.takeIf { it.isNotBlank() }
+        get() = vault.read(KEY_YOUTUBE_DATA_SYNC_ID)
+            ?: prefs.getString(KEY_YOUTUBE_DATA_SYNC_ID, null)?.takeIf { it.isNotBlank() }
         set(value) {
-            prefs.edit().putString(KEY_YOUTUBE_DATA_SYNC_ID, value).apply()
+            if (prefs.contains(KEY_YOUTUBE_DATA_SYNC_ID)) {
+                prefs.edit().remove(KEY_YOUTUBE_DATA_SYNC_ID).apply()
+            }
+            vault.write(KEY_YOUTUBE_DATA_SYNC_ID, value)
         }
 
+    /** Auth-user index for the session; not a secret, but part of the same set. */
     var youtubeAuthUser: String
-        get() = prefs.getString(KEY_YOUTUBE_AUTH_USER, "0").orEmpty().ifBlank { "0" }
+        get() = vault.read(KEY_YOUTUBE_AUTH_USER)
+            ?: prefs.getString(KEY_YOUTUBE_AUTH_USER, "0").orEmpty().ifBlank { "0" }
         set(value) {
-            prefs.edit().putString(KEY_YOUTUBE_AUTH_USER, value.filter { it.isDigit() }.ifBlank { "0" }).apply()
+            if (prefs.contains(KEY_YOUTUBE_AUTH_USER)) prefs.edit().remove(KEY_YOUTUBE_AUTH_USER).apply()
+            vault.write(KEY_YOUTUBE_AUTH_USER, value.filter { it.isDigit() }.ifBlank { "0" })
         }
 
     var youtubeAudioQuality: YouTubeAudioQuality
@@ -243,6 +255,8 @@ class SettingsStore(context: Context) {
         // The cookie lives in the vault now; removing the prefs key alone would
         // leave the encrypted copy readable, so signing out would not sign out.
         vault.remove(KEY_YOUTUBE_COOKIE)
+        vault.remove(KEY_YOUTUBE_DATA_SYNC_ID)
+        vault.remove(KEY_YOUTUBE_AUTH_USER)
         prefs.edit()
             .remove(KEY_YOUTUBE_COOKIE)
             .remove(KEY_YOUTUBE_DATA_SYNC_ID)

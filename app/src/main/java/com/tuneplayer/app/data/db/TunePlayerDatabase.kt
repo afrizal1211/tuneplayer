@@ -17,7 +17,7 @@ import androidx.room.TypeConverters
         FormatEntity::class,
         LyricsEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -35,7 +35,7 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
                     TunePlayerDatabase::class.java,
                     "tuneplayer.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build().also { instance = it }
             }
 
@@ -44,6 +44,23 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
          * Room auto-creates the new indices during migration; the prune
          * keeps old installs from carrying an ever-growing event table.
          */
+        /**
+         * v3: index the `playlist_song_map.songId` foreign key.
+         *
+         * The key cascades on delete, and SQLite has to find the child rows for
+         * every deleted song. Without an index that is a full scan of the map.
+         * The index is created from the entity now, so the exported schema
+         * already describes it; this statement upgrades existing installs.
+         */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_playlist_song_map_songId " +
+                        "ON playlist_song_map(songId)",
+                )
+            }
+        }
+
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_event_timestamp ON event(timestamp)")
