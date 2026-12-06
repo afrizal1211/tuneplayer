@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup rules for Android 12+ (API 31).
+
+  The settings file holds the YouTube session cookie and the Discord token.
+  Both are device credentials, not preferences: they must not leave the device
+  in a cloud backup or travel to a second install.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
+        <exclude domain="sharedpref" path="tuneplayer_credentials.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
+        <exclude domain="sharedpref" path="tuneplayer_credentials.xml" />
+    </device-transfer>
+</data-extraction-rules>

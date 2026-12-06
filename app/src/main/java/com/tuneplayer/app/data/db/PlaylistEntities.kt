@@ -34,7 +34,9 @@ data class PlaylistEntity(
 data class PlaylistSongMap(
     @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
     @ColumnInfo(index = true) val playlistId: String,
-    val songId: String,
+    // Indexed because the foreign key cascades on delete: without an index on
+    // the child column SQLite scans this whole table for every deleted song.
+    @ColumnInfo(index = true) val songId: String,
     val position: Int = 0,
 )
 
@@ -73,25 +75,4 @@ data class EventEntity(
     @ColumnInfo(index = true) val songId: String,
     @ColumnInfo(index = true) val timestamp: Long,
     val playTime: Long,
-)
-
-@Entity(tableName = "format")
-data class FormatEntity(
-    @PrimaryKey val id: String,
-    val itag: Int = 0,
-    val mimeType: String = "",
-    val codecs: String = "",
-    val bitrate: Int = 0,
-    val sampleRate: Int? = null,
-    val contentLength: Long = 0L,
-    val playbackUrl: String? = null,
-)
-
-@Entity(tableName = "lyrics")
-data class LyricsEntity(
-    @PrimaryKey val songId: String,
-    val source: String = "",
-    val timed: Boolean = false,
-    val content: String = "",
-    val syncedBy: String = "",
 )

@@ -97,9 +97,6 @@ class YouTubeMusicRepository {
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-        @Suppress("UNUSED_PARAMETER")
-        val RESOLVED_HEADERS = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
-
         private val SEARCH_SUGGESTION_LABELS = setOf(
             "song", "video", "album", "single", "ep", "playlist", "artist",
         )
@@ -698,7 +695,6 @@ class YouTubeMusicRepository {
             )
         }
 
-        RESOLVED_HEADERS[stream.audioUrl] = requestHeaders
         // The player and the tempo decoder fetch this URL again later, so the
         // headers it was signed against have to be reachable then too.
         StreamHeaders.put(stream.audioUrl, requestHeaders)

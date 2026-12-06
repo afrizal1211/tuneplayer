@@ -39,10 +39,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         rememberTab(intent)
         val settings = (application as TunePlayerApp).settingsStore
-        ThemeController.set(settings.theme)
-        ThemeController.updateDynamicColor(settings.dynamicColor)
-        ThemeController.updatePureBlack(settings.pureBlack)
-        ThemeController.updateAccent(settings.accentColor)
+        ThemeController.applyFrom(
+            theme = settings.theme,
+            dynamicColor = settings.dynamicColor,
+            pureBlack = settings.pureBlack,
+            accent = settings.accentColor,
+        )
         setContent {
             TunePlayerTheme {
                 TunePlayerScreen(initialRoute = initialRoute.value)

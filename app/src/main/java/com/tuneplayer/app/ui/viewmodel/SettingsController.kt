@@ -81,9 +81,12 @@ internal fun TunePlayerViewModel.setAccent(value: String?) {
  */
 internal fun TunePlayerViewModel.reloadFromStores() {
     val settings = app.settingsStore
-    ThemeController.set(settings.theme)
-    ThemeController.updateDynamicColor(settings.dynamicColor)
-    ThemeController.updatePureBlack(settings.pureBlack)
+    ThemeController.applyFrom(
+        theme = settings.theme,
+        dynamicColor = settings.dynamicColor,
+        pureBlack = settings.pureBlack,
+        accent = settings.accentColor,
+    )
     val cookie = settings.youtubeCookie
     if (cookie == null) {
         youTubeRepository.clearSession()
@@ -103,7 +106,7 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         eqBandFreqs = AudioEffects.UI_BAND_FREQS_HZ,
         eqBandRange = AudioEffects.UI_BAND_RANGE_MB,
         eqPreset = settings.eqPreset,
-        favoriteIds = favoriteStore.favorites(),
+        // Likes come from Room, not the legacy prefs set.
         librarySort = settings.librarySort,
         librarySortDescending = settings.librarySortDescending,
         gridLayout = settings.gridLayout,
@@ -115,7 +118,8 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         hapticsEnabled = settings.hapticsEnabled,
         dynamicColor = settings.dynamicColor,
         pureBlack = settings.pureBlack,
-        searchHistory = settings.searchHistory,
+        // searchHistory comes from Room; loadSearchHistory() below clears the
+        // legacy prefs list after importing it.
         playlists = emptyList(),
         playlistTrackIds = emptyMap(),
         youtubeSignedIn = settings.youtubeCookie != null,
@@ -126,6 +130,8 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         discordTokenSaved = settings.discordToken != null,
     )
     app.syncDiscordRpc()
+    loadFavoriteIds()
+    loadSearchHistory()
     refreshHistoryTracks()
     refreshPlaylists()
     LogCatcher.d(TAG, "reloaded stores after restore")

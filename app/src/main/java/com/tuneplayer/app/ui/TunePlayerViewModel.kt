@@ -106,6 +106,15 @@ data class TunePlayerUiState(
     val playlists: List<PlaylistEntity> = emptyList(),
     /** playlist id -> ordered song ids, populated from Room when tab opens. */
     val playlistTrackIds: Map<String, List<String>> = emptyMap(),
+    /**
+     * Every song row Room knows about, keyed by id.
+     *
+     * Playlists, stats, and history all store ids. A track that is in neither
+     * the local scan, the downloads, nor the current search results still has
+     * to resolve — otherwise a YouTube track saved to a playlist disappears
+     * from that playlist after the app restarts.
+     */
+    val songsById: Map<String, Track> = emptyMap(),
     val playbackQueue: List<Track> = emptyList(),
     val queueIndex: Int = 0,
     val theme: AppTheme = AppTheme.System,
@@ -124,12 +133,12 @@ data class TunePlayerUiState(
     val activeWordIndex: Int = -1,
     /** Every line still being sung, including overlaps over the active one. */
     val activeLyricRows: List<Int> = emptyList(),
-    val positionMs: Long = 0L,
-    val durationMs: Long = 0L,
     val isShuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
     val favoriteIds: Set<String> = emptySet(),
+    /** Liked tracks, resolved from Room so they survive a restart. */
+    val favoriteTracks: List<Track> = emptyList(),
     val librarySort: LibrarySort = LibrarySort.Title,
     val librarySortDescending: Boolean = false,
     val libraryQuery: String = "",
@@ -153,6 +162,16 @@ data class TunePlayerUiState(
     val discordConnected: Boolean = false,
     val discordShowWhenPaused: Boolean = false,
     val discordApplicationId: String? = null,
+    /** Listening stats, loaded off the main thread when the Stats tab opens. */
+    val stats: ListeningStats = ListeningStats(),
+)
+
+data class ListeningStats(
+    val totalPlays: Int = 0,
+    val distinctTracks: Int = 0,
+    /** Sum of measured playback time, in milliseconds. */
+    val listenedMs: Long = 0,
+    val topTracks: List<Track> = emptyList(),
 )
 
 class TunePlayerViewModel(application: Application) : AndroidViewModel(application) {
@@ -173,10 +192,14 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean =
             size > MAX_RESOLVED_CACHE
     }
+    /** Remote queue entries being resolved right now, so a tick cannot double-fetch. */
+    internal val resolvingQueueIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     /** browseId -> shelves cache for category pages (LRU-ish, capped at 8). */
     internal val categoryCache = LinkedHashMap<String, List<com.tuneplayer.app.data.youtube.YouTubeHomeShelf>>()
     internal var positionPollJob: kotlinx.coroutines.Job? = null
     internal var lyricsJob: Job? = null
+    /** Coalesces history refresh requests; see refreshHistoryTracks(). */
+    internal var historyJob: Job? = null
     internal var lyricsTrackId: String? = null
     internal var localLoadCompleted = false
     internal var knownDownloadErrors: Set<String> = emptySet()
@@ -189,6 +212,9 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
     internal var playerPlaybackState: Int = Player.STATE_IDLE
 
     internal var uiState by mutableStateOf(TunePlayerUiState())
+
+    /** Position and duration, separate so the 4 Hz poll does not copy uiState. */
+    val progress = PlaybackProgress()
 
     internal val controllerFuture = MediaController.Builder(
         application,
@@ -208,7 +234,8 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             eqBandFreqs = AudioEffects.UI_BAND_FREQS_HZ,
             eqBandRange = AudioEffects.UI_BAND_RANGE_MB,
             eqPreset = app.settingsStore.eqPreset,
-            favoriteIds = favoriteStore.favorites(),
+            // Likes are read from Room in loadFavoriteIds(); the prefs set is
+            // only a migration seed and would be empty after it runs.
             librarySort = app.settingsStore.librarySort,
             librarySortDescending = app.settingsStore.librarySortDescending,
             keepScreenOn = app.settingsStore.keepScreenOn,
@@ -218,7 +245,7 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             dynamicColor = app.settingsStore.dynamicColor,
             pureBlack = app.settingsStore.pureBlack,
             accent = app.settingsStore.accentColor,
-            searchHistory = app.settingsStore.searchHistory,
+            // searchHistory is read from Room by loadSearchHistory().
             playlists = emptyList(), // loaded async by refreshPlaylists()
             playlistTrackIds = emptyMap(),
             youtubeSignedIn = app.settingsStore.youtubeCookie != null,
@@ -232,6 +259,8 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             discordShowWhenPaused = app.settingsStore.discordShowWhenPaused,
         )
         knownDownloadErrors = offlineState.errors.keys
+        loadFavoriteIds()
+        loadSearchHistory()
         refreshPlaylists()
         viewModelScope.launch {
             app.offlineDownloadManager.state.collect { downloads ->
@@ -265,6 +294,15 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
+        // The playback service owns the player; failures it hits surface here.
+        viewModelScope.launch {
+            app.playbackErrorMessage.collect { message ->
+                if (message != null) {
+                    uiState = uiState.copy(error = message)
+                    app.playbackErrorMessage.value = null
+                }
+            }
+        }
         controllerFuture.addListener(
             {
                 runCatching { controllerFuture.get() }
@@ -281,6 +319,10 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
                                 reason: Int,
                             ) {
                                 syncQueueIndexFromPlayer()
+                                // The player holds a run of playable entries, not
+                                // the whole queue, so keep the next remote entry
+                                // resolved ahead of the player reaching its end.
+                                prefetchNextQueueEntry()
                             }
 
                             override fun onPlaybackStateChanged(playbackState: Int) {

@@ -16,6 +16,7 @@ import com.tuneplayer.app.data.lyrics.activeLyricRows
 import com.tuneplayer.app.data.lyrics.activeWordIndex
 import com.tuneplayer.app.data.model.AudioInfo
 import com.tuneplayer.app.data.model.Track
+import com.tuneplayer.app.data.db.recordSongMetadata
 import com.tuneplayer.app.log.LogCatcher
 import com.tuneplayer.app.playback.PlaybackKeys
 import com.tuneplayer.app.playback.QueueBuilder
@@ -32,11 +33,11 @@ internal fun TunePlayerViewModel.startPositionPolling() {
             val player = controller
             if (player != null) {
                 val playing = player.isPlaying
-                // Copying the whole state while paused recomposes every
-                // reader of uiState for nothing; only the lyrics block needs
-                // ticks while paused, and it reads positionMs, not the player.
+                // Progress lives in its own holder: writing it here recomposes
+                // only the seek bar, mini player, and lyrics, not every reader
+                // of the 80-field UI state.
                 if (playing) {
-                    uiState = uiState.copy(
+                    progress.update(
                         positionMs = player.currentPosition.coerceAtLeast(0L),
                         durationMs = player.duration
                             .takeIf { it > 0 && it != androidx.media3.common.C.TIME_UNSET }
@@ -47,7 +48,7 @@ internal fun TunePlayerViewModel.startPositionPolling() {
                 // Roughly every 5s: prefs writes are cheap but not free.
                 pollTicks++
                 if (pollTicks % 20 == 0 && uiState.currentTrack != null) {
-                    queueStore.positionMs = uiState.positionMs
+                    queueStore.positionMs = progress.positionMs
                     queueStore.index = uiState.queueIndex
                 }
                 // Play-time accounting: accumulate real playback time per
@@ -67,7 +68,7 @@ internal fun TunePlayerViewModel.startPositionPolling() {
                 }
                 val lines = uiState.syncedLyrics
                 if (lines.isNotEmpty()) {
-                    val position = (uiState.positionMs - uiState.lyricsOffsetMs).coerceAtLeast(0L)
+                    val position = (progress.positionMs - uiState.lyricsOffsetMs).coerceAtLeast(0L)
                     val idx = activeLineIndex(lines, position)
                     val word = if (idx == uiState.activeLyricIndex) {
                         uiState.activeWordIndex
@@ -102,7 +103,7 @@ internal fun TunePlayerViewModel.seekTo(positionMs: Long) {
     val target = positionMs.coerceAtLeast(0L)
     player.seekTo(target)
     LogCatcher.d(TAG, "seekTo ${target}ms")
-    uiState = uiState.copy(positionMs = target)
+    progress.positionMs = target
     viewModelScope.launch {
         runCatching { updateDiscordPresence() }
             .onFailure { LogCatcher.w(TAG, "Discord presence failed", it) }
@@ -114,7 +115,13 @@ internal fun TunePlayerViewModel.advanceAfterTrackEnded() {
     // their own. Only the exhausted, unshuffled, non-repeating queue stops.
     if (uiState.repeatMode != Player.REPEAT_MODE_OFF) return
     if (uiState.isShuffleEnabled) return
-    if (uiState.queueIndex < uiState.playbackQueue.lastIndex) return
+    // The player only receives the run of entries that were resolved, so it
+    // reports ENDED while the queue still has tracks behind that run. Continue
+    // from the queue; otherwise playback stops mid-queue on a YouTube session.
+    if (uiState.queueIndex < uiState.playbackQueue.lastIndex) {
+        playFromQueue(uiState.playbackQueue, uiState.queueIndex + 1)
+        return
+    }
     uiState = uiState.copy(isPlaying = false)
 }
 
@@ -342,6 +349,7 @@ internal fun TunePlayerViewModel.playResolved(
     )
     recordHistory(track)
     prefetchLyrics(track)
+    prefetchNextQueueEntry()
     publishWidgetState()
 }
 
@@ -424,7 +432,9 @@ internal fun TunePlayerViewModel.recordHistory(track: Track) {
     viewModelScope.launch {
         runCatching {
             val dao = app.database.dao()
-            dao.upsertSong(com.tuneplayer.app.data.db.SongEntity.fromTrack(track))
+            // Metadata only: a full upsert would reset this track's measured
+            // playTime, liked flag, and dateAdded on every play.
+            dao.recordSongMetadata(track)
             val now = System.currentTimeMillis()
             dao.insertEvent(
                 com.tuneplayer.app.data.db.EventEntity(songId = track.id, timestamp = now, playTime = 0),

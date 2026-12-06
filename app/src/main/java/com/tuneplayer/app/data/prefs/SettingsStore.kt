@@ -8,6 +8,27 @@ import com.tuneplayer.app.data.model.YouTubeAudioQuality
 enum class AppTheme { System, Light, Dark }
 
 /**
+ * How much search history is kept.
+ *
+ * Shared with the Room read path so the prefs import and the SQL query cannot
+ * disagree about the cap.
+ */
+const val SEARCH_HISTORY_LIMIT = 20
+
+/**
+ * The suggestion list after committing [query].
+ *
+ * Newest first, case-insensitive dedupe, capped. Pure so the rule the search
+ * screen relies on is testable without prefs or a database.
+ */
+fun updatedSearchHistory(existing: List<String>, query: String): List<String> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return existing
+    return (listOf(trimmed) + existing.filterNot { it.equals(trimmed, ignoreCase = true) })
+        .take(SEARCH_HISTORY_LIMIT)
+}
+
+/**
  * Player settings backed by SharedPreferences.
  *
  * A single prefs file is enough here; migrate to DataStore if settings grow
@@ -16,6 +37,13 @@ enum class AppTheme { System, Light, Dark }
 class SettingsStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("tuneplayer_settings", Context.MODE_PRIVATE)
+
+    /**
+     * Credentials live in their own file, encrypted with a Keystore key, so
+     * the rest of the settings stay readable and the two bearer tokens are not
+     * plaintext on disk.
+     */
+    private val vault = CredentialVault(context)
 
     var theme: AppTheme
         get() = runCatching { AppTheme.valueOf(prefs.getString(KEY_THEME, null).orEmpty()) }
@@ -148,21 +176,36 @@ class SettingsStore(context: Context) {
 
     /** YouTube Music session captured from the in-app WebView login. */
     var youtubeCookie: String?
-        get() = prefs.getString(KEY_YOUTUBE_COOKIE, null)?.takeIf { it.isNotBlank() }
+        // The prefs fallback reads a plaintext value left by an older version;
+        // the first write moves it into the vault and deletes the copy.
+        get() = vault.read(KEY_YOUTUBE_COOKIE) ?: prefs.getString(KEY_YOUTUBE_COOKIE, null)
         set(value) {
-            prefs.edit().putString(KEY_YOUTUBE_COOKIE, value).apply()
+            if (prefs.contains(KEY_YOUTUBE_COOKIE)) prefs.edit().remove(KEY_YOUTUBE_COOKIE).apply()
+            vault.write(KEY_YOUTUBE_COOKIE, value)
         }
 
+    /**
+     * Part of the YouTube session identity: `X-Goog-DataSyncId` ties a request to
+     * the account the cookie belongs to. It travels with the cookie, so it is
+     * stored with it rather than in plain settings.
+     */
     var youtubeDataSyncId: String?
-        get() = prefs.getString(KEY_YOUTUBE_DATA_SYNC_ID, null)?.takeIf { it.isNotBlank() }
+        get() = vault.read(KEY_YOUTUBE_DATA_SYNC_ID)
+            ?: prefs.getString(KEY_YOUTUBE_DATA_SYNC_ID, null)?.takeIf { it.isNotBlank() }
         set(value) {
-            prefs.edit().putString(KEY_YOUTUBE_DATA_SYNC_ID, value).apply()
+            if (prefs.contains(KEY_YOUTUBE_DATA_SYNC_ID)) {
+                prefs.edit().remove(KEY_YOUTUBE_DATA_SYNC_ID).apply()
+            }
+            vault.write(KEY_YOUTUBE_DATA_SYNC_ID, value)
         }
 
+    /** Auth-user index for the session; not a secret, but part of the same set. */
     var youtubeAuthUser: String
-        get() = prefs.getString(KEY_YOUTUBE_AUTH_USER, "0").orEmpty().ifBlank { "0" }
+        get() = vault.read(KEY_YOUTUBE_AUTH_USER)
+            ?: prefs.getString(KEY_YOUTUBE_AUTH_USER, "0").orEmpty().ifBlank { "0" }
         set(value) {
-            prefs.edit().putString(KEY_YOUTUBE_AUTH_USER, value.filter { it.isDigit() }.ifBlank { "0" }).apply()
+            if (prefs.contains(KEY_YOUTUBE_AUTH_USER)) prefs.edit().remove(KEY_YOUTUBE_AUTH_USER).apply()
+            vault.write(KEY_YOUTUBE_AUTH_USER, value.filter { it.isDigit() }.ifBlank { "0" })
         }
 
     var youtubeAudioQuality: YouTubeAudioQuality
@@ -200,9 +243,10 @@ class SettingsStore(context: Context) {
         }
 
     var discordToken: String?
-        get() = prefs.getString(KEY_DISCORD_TOKEN, null)?.takeIf { it.isNotBlank() }
+        get() = vault.read(KEY_DISCORD_TOKEN) ?: prefs.getString(KEY_DISCORD_TOKEN, null)
         set(value) {
-            prefs.edit().putString(KEY_DISCORD_TOKEN, value?.takeIf { it.isNotBlank() }).apply()
+            if (prefs.contains(KEY_DISCORD_TOKEN)) prefs.edit().remove(KEY_DISCORD_TOKEN).apply()
+            vault.write(KEY_DISCORD_TOKEN, value)
         }
 
     /**
@@ -222,10 +266,18 @@ class SettingsStore(context: Context) {
         }
 
     fun clearDiscordToken() {
+        // The token lives in the vault now; removing the prefs key alone would
+        // leave the encrypted copy readable and the user still signed in.
+        vault.remove(KEY_DISCORD_TOKEN)
         prefs.edit().remove(KEY_DISCORD_TOKEN).putBoolean(KEY_DISCORD_ENABLED, false).apply()
     }
 
     fun clearYouTubeSession() {
+        // The cookie lives in the vault now; removing the prefs key alone would
+        // leave the encrypted copy readable, so signing out would not sign out.
+        vault.remove(KEY_YOUTUBE_COOKIE)
+        vault.remove(KEY_YOUTUBE_DATA_SYNC_ID)
+        vault.remove(KEY_YOUTUBE_AUTH_USER)
         prefs.edit()
             .remove(KEY_YOUTUBE_COOKIE)
             .remove(KEY_YOUTUBE_DATA_SYNC_ID)
@@ -233,6 +285,13 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    /**
+     * The pre-migration search list.
+     *
+     * Room (`search_history`) is the read path; this is imported once by
+     * `loadSearchHistory()` and then cleared. It stays readable so an install
+     * that upgrades keeps the queries the user already ran.
+     */
     var searchHistory: List<String>
         get() = prefs.getString(KEY_SEARCH_HISTORY, null)
             ?.split(SEP)
@@ -241,13 +300,6 @@ class SettingsStore(context: Context) {
         set(value) {
             prefs.edit().putString(KEY_SEARCH_HISTORY, value.take(SEARCH_HISTORY_LIMIT).joinToString(SEP)).apply()
         }
-
-    /** Newest first, deduped, capped. */
-    fun recordSearch(query: String) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return
-        searchHistory = (listOf(trimmed) + searchHistory.filter { !it.equals(trimmed, ignoreCase = true) })
-    }
 
     fun clearSearchHistory() {
         searchHistory = emptyList()
@@ -292,6 +344,5 @@ class SettingsStore(context: Context) {
         const val KEY_DISCORD_SHOW_WHEN_PAUSED = "discord_show_when_paused"
         const val KEY_DISCORD_APP_ID = "discord_application_id"
         const val SEP = "\u001F"
-        const val SEARCH_HISTORY_LIMIT = 20
     }
 }

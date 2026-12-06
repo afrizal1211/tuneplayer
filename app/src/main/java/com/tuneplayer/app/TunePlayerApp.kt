@@ -19,6 +19,8 @@ import com.tuneplayer.app.data.prefs.PlaylistStore
 import com.tuneplayer.app.data.prefs.QueueStore
 import com.tuneplayer.app.data.db.TunePlayerDatabase
 import com.tuneplayer.app.log.LogCatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class TunePlayerApp : Application() {
     init {
@@ -45,6 +47,15 @@ class TunePlayerApp : Application() {
     val localMusicRepository: LocalMusicRepository by lazy {
         LocalMusicRepository(this)
     }
+
+    /**
+     * Playback failures raised in the service, where there is no ViewModel.
+     *
+     * The service owns the player, so an item it cannot open is reported here
+     * and the UI collects it into its own error banner. A single shared slot is
+     * enough: only the newest failure is worth showing.
+     */
+    val playbackErrorMessage = MutableStateFlow<String?>(null)
 
     val favoriteStore: FavoriteStore by lazy {
         FavoriteStore(this)
