@@ -19,8 +19,8 @@ all green, plus a successful R8 release build. Exact runs are cited in
   (`data-extraction-rules`, API 31+) and `res/xml/backup_rules_legacy.xml`
   (`full-backup-content`, API 30 and below), both excluding the settings file
   from cloud backup and device transfer. Referenced from `AndroidManifest.xml`.
-  The values are still plaintext at rest; encrypting them is future work
-  (`docs/IMPROVEMENT_ROADMAP.md`, R-6).
+  The values were still plaintext at rest in phase 1; phase 2 encrypted them
+  (see below).
 
 ### Fixed
 

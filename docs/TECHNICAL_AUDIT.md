@@ -81,12 +81,12 @@ Fix applied:
 - Both referenced from `AndroidManifest.xml`.
 
 Residual risk, not fixed because it needs a migration decision: the values are
-still plaintext at rest. Encrypted storage (`EncryptedSharedPreferences` or the
-Keystore) would need a migration that reads the old file once and rewrites it,
-and `androidx.security-crypto` is deprecated with no replacement shipped. Two
-options are listed in `IMPROVEMENT_ROADMAP.md` (R-6). The cookie is
-short-lived and re-obtainable by logging in again, which lowers the value of a
-stolen copy.
+still plaintext at rest in phase 1. Encrypted storage (`EncryptedSharedPreferences`
+or the Keystore) needs a migration that reads the old file once and rewrites it,
+and `androidx.security-crypto` is deprecated with no replacement shipped.
+
+Phase 2 did it with the Keystore, no dependency: `CredentialVault` encrypts both
+credentials with a device-bound AES key. See finding V5 below.
 
 ## B. Build and release
 
@@ -398,11 +398,35 @@ player win. Two tests cover both branches.
   consequence was too strong.
 - N1 said theme had two sources of truth. It still does, but the four-flag
   invalidation was the concrete defect, and that is fixed.
-- The roadmap's R-5 (delete DAO methods) and R-6 (mirror favourites/history)
-  were both listed as future work while a one-shot importer already wrote those
+- The roadmap's "delete the DAO methods" and "mirror favourites/history" items
+  were listed as future work while a one-shot importer already wrote those
   tables; the real gap was live writers, not the migration.
 
-### V5 — A schema warning correctly left alone (S4, open)
+### V5 — Credentials were still plaintext after the backup fix (S2, fixed)
+
+A1 stopped Auto Backup from carrying `tuneplayer_settings.xml`, which closed the
+path that moves the cookie off the device. It did not close reading it: the file
+was plaintext in private storage, so anything with root, an ADB backup, or a
+device-transfer of app data could still take a live YouTube session and a Discord
+token. Calling A1 "fixed" was accurate about backup and misleading about the
+file.
+
+Phase 2 encrypts both with a key generated inside the Android Keystore
+(`CredentialVault`): AES-256/GCM/no-padding, random IV per write, stored as
+`v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`. The key is
+non-exportable, so the ciphertext is useless off-device.
+
+The failure path is deliberate: if the Keystore rejects or invalidates the key, the
+value is written the old way and the error is logged. Extracting a Keystore key is
+impossible, so the alternative — dropping the credential — would log the user out
+after an OS upgrade with no explanation. The prefs fallback and the plaintext
+delete-on-write handle the one-time migration without a flag.
+
+Still open (R-1): the YouTube data-sync id and auth-user index remain in the
+settings file. They are not usable without the cookie, so they are a smaller
+class of secret than the two that were moved.
+
+### V6 — A schema warning correctly left alone (S4, open)
 
 `playlist_song_map.songId` is a child column of a cascading foreign key with no
 index, so SQLite scans the map for every deleted song. Adding `@ColumnInfo(index
@@ -500,7 +524,7 @@ Phase 2 moved both fields into `ui/PlaybackProgress.kt`, which the poll writes
 and the mini player, now-playing sheet, and lyrics sheet read directly. Those
 three composables now recompose on a tick; nothing else does. The remaining 78
 fields change on user action, so the 4 Hz case is gone; splitting them further
-is R-6.
+is R-6 in the roadmap.
 
 ### N3 — String-encoded navigation (S4, accepted)
 
