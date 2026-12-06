@@ -282,6 +282,12 @@ session fields were the last plaintext pieces of the YouTube session.
   script retries up to three times and only when that exception appears; a
   compile error or a failing test exits on the first attempt, so real
   flakiness is not retried away.
+- **Retries refresh dependencies.** The first version of the wrapper retried
+  plainly, and one run failed all three attempts — the first in 19s, the next
+  two in 3s, too fast to have reached the network. Gradle had cached the failed
+  plugin lookup, so the retries answered from that cache. Retries now pass
+  `--refresh-dependencies`; the first attempt does not, so normal builds keep the
+  cache.
 
 ## Phase 3.3 — the playback engine gets an end-to-end check
 
