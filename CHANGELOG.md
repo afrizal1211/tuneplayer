@@ -239,6 +239,30 @@ introduced one data-loss bug of its own.
 - New `Instrumentation Tests` job (API 34 emulator, KVM enabled) printing its own
   parsed totals and uploading reports.
 
+## Phase 3 — the two deferred items
+
+Both were recorded as deliberate deferrals in phase 2, with a trigger. The
+triggers fired: the index needs the migration machinery phase 2 built, and the
+session fields were the last plaintext pieces of the YouTube session.
+
+### Fixed
+
+- **Deleting a song scanned the whole playlist map.** `playlist_song_map.songId`
+  is a child column of a foreign key with `ON DELETE CASCADE` and had no index.
+  Now indexed, which needs schema v3: `MIGRATION_2_3` creates the index for
+  existing installs and `MigrationTest` covers the upgrade from v2 with a
+  playlist row seeded.
+- **The YouTube data-sync id and auth-user index sat in plain settings** while
+  the cookie they belong to was encrypted. Both moved into `CredentialVault` and
+  are cleared on sign-out.
+
+### Added
+
+- The debug job uploads the exported Room schema as `room-schemas`.
+  `MigrationTestHelper` reads it from the test APK, so a new schema version has
+  to be committed before the test can open it — the first run of the v3 test
+  failed with `Missing file: .../3.json` for exactly that reason.
+
 ## [1.0.14] — previous
 
 Version bump only. See commit `ee7ee06`.

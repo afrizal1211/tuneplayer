@@ -49,7 +49,7 @@ Severity scale:
 | R3 | S3 | YouTube cookie and Discord token plaintext on disk | **Fixed** |
 | R4 | S3 | Position poll copied the whole state 4×/second | **Fixed** |
 | R5 | S3 | `song.liked` and `search_history` written only by the one-shot importer | **Fixed** |
-| R6 | S4 | `playlist_song_map.songId` unindexed behind a cascading foreign key | Open (R-2) |
+| R6 | S4 | `playlist_song_map.songId` unindexed behind a cascading foreign key | **Fixed** (schema v3) |
 | R7 | S2 | Sign-out left the encrypted credential on disk and the user signed in | **Fixed** |
 
 ## A. Security and privacy
@@ -430,9 +430,10 @@ impossible, so the alternative — dropping the credential — would log the use
 after an OS upgrade with no explanation. The prefs fallback and the plaintext
 delete-on-write handle the one-time migration without a flag.
 
-Still open (R-1): the YouTube data-sync id and auth-user index remain in the
-settings file. They are not usable without the cookie, so they are a smaller
-class of secret than the two that were moved.
+The YouTube data-sync id and auth-user index were left in the settings file at
+first. Phase 3 moved them into the vault as well, next to the cookie they belong
+to, and clears them on sign-out; leaving them plaintext while the cookie was
+encrypted was half a change.
 
 ### V6 — Sign-out did not delete the encrypted credential (S2, fixed)
 
@@ -452,13 +453,20 @@ now documented: `BackupManager` clears each listed preferences file before writi
 it, so the credentials file must stay unlisted. It is encrypted with a key that
 does not exist on the target device, so there is nothing useful to carry anyway.
 
-### V7 — A schema warning correctly left alone (S4, open)
+### V7 — The unindexed cascading foreign key (S4, fixed in phase 3)
 
 `playlist_song_map.songId` is a child column of a cascading foreign key with no
 index, so SQLite scans the map for every deleted song. Adding `@ColumnInfo(index
 = true)` requires schema v3 and a migration for every installed device; doing it
 inside a fix for three unrelated problems would put a migration in a change set
-nobody was reviewing for migrations. Recorded in the entity and as roadmap R-2.
+nobody was reviewing for migrations.
+
+Phase 3 did it as its own change: `@ColumnInfo(index = true)`, `MIGRATION_2_3`,
+schema v3, and a `MigrationTest` case that seeds a v2 database with a playlist
+row and checks it survives with the index present. Its first CI run failed with
+"Missing file: .../3.json", because `MigrationTestHelper` reads the export from
+the test APK and the file did not exist until KSP wrote it in that same build.
+The artifact is now committed with the change.
 
 ## L. Persistence (partly open)
 
