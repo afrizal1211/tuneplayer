@@ -233,10 +233,16 @@ class SettingsStore(context: Context) {
         }
 
     fun clearDiscordToken() {
+        // The token lives in the vault now; removing the prefs key alone would
+        // leave the encrypted copy readable and the user still signed in.
+        vault.remove(KEY_DISCORD_TOKEN)
         prefs.edit().remove(KEY_DISCORD_TOKEN).putBoolean(KEY_DISCORD_ENABLED, false).apply()
     }
 
     fun clearYouTubeSession() {
+        // The cookie lives in the vault now; removing the prefs key alone would
+        // leave the encrypted copy readable, so signing out would not sign out.
+        vault.remove(KEY_YOUTUBE_COOKIE)
         prefs.edit()
             .remove(KEY_YOUTUBE_COOKIE)
             .remove(KEY_YOUTUBE_DATA_SYNC_ID)

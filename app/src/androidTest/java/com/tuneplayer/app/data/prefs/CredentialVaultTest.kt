@@ -16,7 +16,9 @@ import org.junit.runner.RunWith
  *
  * The stored value must not contain the secret in readable form, and a value
  * that begins with the encryption marker by coincidence must still round-trip
- * through the plaintext path rather than being parsed as ciphertext.
+ * through the plaintext path rather than being parsed as ciphertext. The last
+ * case pins the sign-out path: moving a value into the vault is only safe if
+ * the code that used to delete it deletes the vault entry too.
  */
 @RunWith(AndroidJUnit4::class)
 class CredentialVaultTest {
@@ -68,6 +70,21 @@ class CredentialVaultTest {
         // A value written by the version before this class existed.
         prefs().edit().putString(KEY, "legacy-session-cookie").apply()
         assertEquals("legacy-session-cookie", vault.read(KEY))
+    }
+
+    @Test
+    fun signingOutClearsTheEncryptedCopy() {
+        // SettingsStore is what the sign-out path calls. Removing the prefs key
+        // alone used to leave the vault entry readable, so the next launch saw
+        // a signed-in user; the store must clear both.
+        val settings = SettingsStore(ApplicationProvider.getApplicationContext())
+        settings.discordToken = "discord-secret"
+        settings.clearDiscordToken()
+        assertNull(settings.discordToken)
+
+        settings.youtubeCookie = "SAPISID=abc"
+        settings.clearYouTubeSession()
+        assertNull(settings.youtubeCookie)
     }
 
     private fun prefs() = ApplicationProvider.getApplicationContext<android.content.Context>()
