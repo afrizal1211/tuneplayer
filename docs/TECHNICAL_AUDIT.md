@@ -413,8 +413,15 @@ file.
 
 Phase 2 encrypts both with a key generated inside the Android Keystore
 (`CredentialVault`): AES-256/GCM/no-padding, random IV per write, stored as
-`v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`. The key is
+`enc:v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`. The key is
 non-exportable, so the ciphertext is useless off-device.
+
+Both storage forms are marked. The fallback originally stored the raw value, so a
+cookie beginning with `v1` would have been parsed as ciphertext, failed to
+decrypt, and read back as null — a silent logout on exactly the branch that
+exists to prevent one. `CredentialVaultTest` covers the Keystore round-trip, the
+absence of the secret in the stored string, the marked fallback, and the
+unmarked value written by earlier versions.
 
 The failure path is deliberate: if the Keystore rejects or invalidates the key, the
 value is written the old way and the error is logged. Extracting a Keystore key is
@@ -670,9 +677,10 @@ Additional checks:
 
 Not verified on a device: the notification-permission prompt, permission timing,
 the local-error banner and its skip behaviour, shuffled-queue restore, crossfade
-after the listener changes, and the Keystore round-trip on real hardware
-(including the key-invalidation fallback). The emulator covers Room and the
-insert paths only. This is the gap a reviewer should treat as unconfirmed.
+after the listener changes, and the Keystore key-invalidation path on real
+hardware. The emulator covers Room, the insert paths, and the Keystore
+crypt/decrypt round-trip; the invalidation branch itself cannot be triggered on
+purpose. This is the gap a reviewer should treat as unconfirmed.
 
 ## 10. Severity of what remains
 

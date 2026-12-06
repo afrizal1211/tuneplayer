@@ -132,8 +132,10 @@ The API 34 emulator runs the Room tests, so the migration and insert paths are
 verified. Still unobserved: the notification-permission prompt, permission
 timing, the local-error banner and its skip behaviour, shuffled-queue restore
 across a real process death, crossfade after the listener changes, and the
-Keystore round-trip on real hardware - including the key-invalidation fallback,
-which is the branch that keeps a device change from signing the user out.
+Keystore key-invalidation path on real hardware. The emulator now covers the
+crypt/decrypt round-trip and the fallback read; the invalidation branch itself
+cannot be triggered on purpose, which is why the fallback is tested by writing
+its stored form directly.
 Confirm those on a device before tagging a release.
 
 
@@ -149,11 +151,12 @@ introduced one data-loss bug of its own.
   plaintext in `tuneplayer_settings.xml`; backup rules stopped them leaving the
   device but anything with root or a private-storage backup could read them.
   `CredentialVault` generates an AES-256 key inside the Android Keystore (GCM, no
-  padding) and keeps `v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`.
+  padding) and keeps `enc:v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`.
   Existing plaintext values keep working through a read fallback and are deleted
-  on the first write. If the Keystore rejects the key, the value is stored the
-  old way and the failure is logged, so a device change cannot silently sign the
-  user out. Both files are excluded from cloud backup and device transfer.
+  on the first write. If the Keystore rejects the key, the value is stored
+  marked as `plain:` and the failure is logged, so a device change cannot
+  silently sign the user out and a fallback value can never be mistaken for
+  ciphertext. Both files are excluded from cloud backup and device transfer.
 
 ### Fixed
 

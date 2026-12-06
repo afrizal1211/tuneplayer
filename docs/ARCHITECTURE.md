@@ -241,7 +241,9 @@ pattern means key strings never leak into UI code.
 `CredentialVault` is the odd one: it holds the YouTube cookie and the Discord
 token in `tuneplayer_credentials.xml`, encrypted with an AES key generated inside
 the Android Keystore (GCM, no padding, random IV per write, stored as
-`v1:<iv>:<ciphertext>`). The key never leaves the Keystore, so the file is
+`enc:v1:<iv>:<ciphertext>`, or `plain:<value>` when the Keystore rejected the
+write, so a value that happens to begin with the encryption marker is never
+parsed as ciphertext). The key never leaves the Keystore, so the file is
 useless off-device.
 
 `SettingsStore.youtubeCookie` and `.discordToken` read the vault first and fall
