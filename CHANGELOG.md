@@ -251,7 +251,8 @@ session fields were the last plaintext pieces of the YouTube session.
   is a child column of a foreign key with `ON DELETE CASCADE` and had no index.
   Now indexed, which needs schema v3: `MIGRATION_2_3` creates the index for
   existing installs and `MigrationTest` covers the upgrade from v2 with a
-  playlist row seeded.
+  playlist row seeded. Users upgrading from 1.0.14 take both migrations in
+  sequence; no data is rewritten.
 - **The YouTube data-sync id and auth-user index sat in plain settings** while
   the cookie they belong to was encrypted. Both moved into `CredentialVault` and
   are cleared on sign-out.
