@@ -672,12 +672,12 @@ BUILD SUCCESSFUL
 
 Phase 2, run [47606103340](https://github.com/afrizal1211/tuneplayer/actions/runs/47606103340): 160 JVM tests, 10 instrumentation tests, R8 green.
 
-Phase 3, run [47621015416](https://github.com/afrizal1211/tuneplayer/actions/runs/47621015416) at `bfb96cd`:
+Phase 3, run [47624335062](https://github.com/afrizal1211/tuneplayer/actions/runs/47624335062) at `dc5d3b5`:
 
 ```
 Build Debug APK            success   tests=160 failures=0 errors=0 skipped=0 suites=26
-Instrumentation Tests      success   tests=12 failures=0 errors=0 skipped=0 classes=3
-  ran: com.tuneplayer.app.data.db.MigrationTest            (v1->v2, v2->v3)
+Instrumentation Tests      success   tests=13 failures=0 errors=0 skipped=0 classes=3
+  ran: com.tuneplayer.app.data.db.MigrationTest            (v1->v2, v2->v3, v3->v4)
   ran: com.tuneplayer.app.data.db.SongMetadataPreservationTest
   ran: com.tuneplayer.app.data.prefs.CredentialVaultTest   (6 cases)
 Build Pre-Release APK      success   (minifyReleaseWithR8, lintVitalRelease)

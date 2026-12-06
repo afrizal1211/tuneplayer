@@ -6,7 +6,7 @@ is `versionName` in `app/build.gradle.kts`.
 ## [Unreleased] — audit pass on 1.0.14
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 12 instrumentation tests in
+change set, CI reports 160 JVM tests in 26 suites and 13 instrumentation tests in
 3 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
@@ -257,12 +257,27 @@ session fields were the last plaintext pieces of the YouTube session.
   the cookie they belong to was encrypted. Both moved into `CredentialVault` and
   are cleared on sign-out.
 
+### Removed
+
+- **The `format` and `lyrics` Room tables.** Neither was ever written or read:
+  lyrics live in `LyricsCache`, which is read synchronously on the track-change
+  path, and stream format details come from the player's `Tracks` callback
+  without being cached. `MIGRATION_3_4` drops both, schema v4. This settles the
+  "finish or abandon the Room lyrics path" question in favour of abandon.
+
 ### Added
 
 - The debug job uploads the exported Room schema as `room-schemas`.
   `MigrationTestHelper` reads it from the test APK, so a new schema version has
   to be committed before the test can open it — the first run of the v3 test
   failed with `Missing file: .../3.json` for exactly that reason.
+
+## Phase 3.1 — drop the unused tables
+
+- Schema v4 removes `format` and `lyrics`. Users upgrading from 1.0.14 run three
+  migrations in sequence (1→2, 2→3, 3→4); none rewrites song, playlist, or play
+  history, and the migration test seeds rows in both dropped tables so the drop
+  is proven safe with data present.
 
 ## [1.0.14] — previous
 
