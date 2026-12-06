@@ -272,6 +272,17 @@ session fields were the last plaintext pieces of the YouTube session.
   to be committed before the test can open it — the first run of the v3 test
   failed with `Missing file: .../3.json` for exactly that reason.
 
+## Phase 3.4 — CI retries plugin resolution, and only that
+
+### CI
+
+- **`gradle-retry.sh` wraps every Gradle step.** Four runs on this branch failed
+  at configuration with `UnknownPluginException` for the Compose compiler
+  plugin, before any compilation, and passed on rerun of the same commit. The
+  script retries up to three times and only when that exception appears; a
+  compile error or a failing test exits on the first attempt, so real
+  flakiness is not retried away.
+
 ## Phase 3.3 — the playback engine gets an end-to-end check
 
 ### Added

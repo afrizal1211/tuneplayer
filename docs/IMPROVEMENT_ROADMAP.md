@@ -161,6 +161,10 @@ collected is visible rather than passing silently:
 The pre-release job needs `workflow_dispatch` (or a push to `main`) to run at
 all, because it is the only CI path through R8.
 
+Every Gradle step runs through `.github/scripts/gradle-retry.sh`, which reruns
+only on `UnknownPluginException` — a runner-side plugin-portal failure seen four
+times on this branch. Anything else fails on the first attempt.
+
 What still needs a device: notification controls, permission prompts, crossfade
 audio, widget updates, Bluetooth transport.
 
