@@ -6,7 +6,7 @@ is `versionName` in `app/build.gradle.kts`.
 ## [Unreleased] — audit pass on 1.0.14
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 10 instrumentation tests in
+change set, CI reports 160 JVM tests in 26 suites and 12 instrumentation tests in
 3 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
