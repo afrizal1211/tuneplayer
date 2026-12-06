@@ -50,21 +50,9 @@ Ordered as it was implemented, which is also the order of risk removed.
 | `playlist_song_map.songId` unindexed behind a cascading foreign key, so every song delete scanned the map | `@ColumnInfo(index = true)` plus `MIGRATION_2_3`, schema v3, covered by `MigrationTest` |
 | The YouTube data-sync id and auth-user index sat in plain settings while the cookie was encrypted | Both in `CredentialVault`, cleared on sign-out |
 | The exported Room schema could only be produced by KSP, so a version bump had no committed JSON | The debug job uploads `app/schemas`, and the artifact is committed with the change |
+| `format` and `lyrics` tables existed with no writer and no reader | Dropped in `MIGRATION_3_4`, schema v4; lyrics stay in `LyricsCache`, which is what the app actually reads |
 
 ## 4. Next
-
-### R-3. One storage design for lyrics (S3)
-
-**What.** Decide between Room (`lyrics` table) and SharedPreferences
-(`LyricsCache`, which is live). Delete the loser, including the table if that is
-the answer. That is a schema v4 migration now that v3 is spent on the index.
-
-**Why.** The DAO no longer exposes lyrics, so the table now has no access path at
-all. Two designs for one feature means the next contributor picks whichever file
-they open first.
-
-**Trigger.** The next lyrics feature (translation, per-line editing, sharing), or
-R-2's migration.
 
 ### R-4. Finish or abandon the favourites/search move (S4)
 
@@ -160,16 +148,15 @@ how the app used them.
 ```
 Done   Phase 1  security, CI, stats, queue persistence, local errors
        Phase 2  remote queue, progress split, data integrity, credentials, tests
-       Phase 3  schema v3 index, session fields in the vault
-Next   R-3 (lyrics storage, pairs with the next schema change)
-       R-4 (make Room the favourites read path)
+       Phase 3  schema v3 index, v4 table drop, session fields in the vault
+Next   R-4 (make Room the favourites read path)
        R-5 (playback smoke test on a real player)
 Later  R-6 (split the rest of the UI state), R-7 (library scanning), R-8 (license)
 ```
 
-R-3 goes first because it is the last piece of the two-designs-for-one-feature
-debt and it needs the same migration machinery phase 3 just built. R-5 is the
-only item that would close the "reasoned, not observed" gap on playback itself.
+R-4 is next because it is the last piece of the two-designs-for-one-feature debt
+and the data is already mirrored, so the work is the read path. R-5 is the only
+item that would close the "reasoned, not observed" gap on playback itself.
 
 ## 8. How to verify a change here
 
