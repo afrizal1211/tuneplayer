@@ -183,7 +183,7 @@ state must too.
    v                      v              v             v
 YouTubeMusicRepository  LocalMusicRepository  OfflineDownloadManager  Room DAO
    |                      |                      |                    |
- InnerTube clients     MediaStore             app-private files    8 tables
+ InnerTube clients     MediaStore             app-private files    6 tables
    |                      |                      |
  innertubex             ContentResolver        Ktor + OkHttp
 ```
