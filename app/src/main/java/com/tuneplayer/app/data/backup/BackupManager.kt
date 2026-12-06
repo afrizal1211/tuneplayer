@@ -28,7 +28,15 @@ object BackupManager {
         "discord_token",
     )
 
-    /** Everything worth carrying between installs, and nothing transient. */
+    /**
+     * Everything worth carrying between installs, and nothing transient.
+     *
+     * `tuneplayer_credentials` is deliberately absent. It is encrypted with a
+     * Keystore key that does not exist on another device, so an export would
+     * only carry ciphertext nobody can read there. It must also stay out of the
+     * restore loop, which clears a file before writing it: listing it would wipe
+     * the local session on every import, including one on the same device.
+     */
     private val PREF_FILES = listOf(
         "tuneplayer_settings",
         "tuneplayer_favorites",
@@ -36,6 +44,7 @@ object BackupManager {
         "tuneplayer_stats",
         "tuneplayer_queue",
     )
+
 
     fun export(context: Context, uri: Uri): Result<Int> = runCatching {
         val root = JSONObject().apply {
