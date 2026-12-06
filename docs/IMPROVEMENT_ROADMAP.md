@@ -7,7 +7,7 @@ trigger never fires, doing it is speculative work.
 Status legend: **Done** (in this change set), **Next** (worth doing soon),
 **Later** (real, not urgent), **Won't** (decided against, with reason).
 
-## 1. Completed in this change set
+## 1. Phase 1 — completed
 
 | Was | Now |
 | --- | --- |
@@ -19,156 +19,119 @@ Status legend: **Done** (in this change set), **Next** (worth doing soon),
 | `moveInQueue` left the player order stale | `moveMediaItem` on the player as well |
 | Audio permission prompt fired over the launcher splash | Requested from the library empty state |
 | `POST_NOTIFICATIONS` declared but never requested | Requested once on first playback |
-| `allowBackup=true` with no rules shipped the YouTube cookie and Discord token to cloud backup | `backup_rules.xml` + legacy rules exclude the settings file |
+| `allowBackup=true` with no rules shipped the YouTube cookie and Discord token to cloud backup | `backup_rules.xml` + legacy rules exclude the credential files |
 | CI built every release with `versionCode = 1` | `fetch-depth: 0` on all checkout steps |
 | Seven unused dependencies | Removed from catalog and build file |
 | Dead `Track.resolvedUri`, `RESOLVED_HEADERS` leak, unused `setBandLevel`, unused `Screens` lists | Removed |
 | No project documentation | `docs/` plus `CHANGELOG.md` |
 | Japanese locale missing 19 strings | All 239 strings translated |
 
-## 2. Next — highest value first
+## 2. Phase 2 — completed
 
-### R-1. Split playback progress out of the shared state (S3, high value)
+Ordered as it was implemented, which is also the order of risk removed.
 
-**What.** `TunePlayerUiState.positionMs` and `durationMs` are written every
-250 ms (`ui/viewmodel/PlaybackController.kt:29-47`). Give progress its own small
-object — `mutableStateOf(PlaybackProgress(position, duration))` or a
-`StateFlow<PlaybackProgress>` — and leave the 78 other fields alone.
+| Was | Now |
+| --- | --- |
+| A YouTube queue reached the player as one item, because every entry without a resolved URI was skipped; playback stopped after it | The player gets the contiguous run of playable entries; the next remote entry is resolved and appended on each transition |
+| A restored queue dropped every YouTube track that was not downloaded | Ids resolve from the `song` table as well, in the saved order |
+| Queue sync appended unplayed ids at the end, scrambling the order | The saved order is kept when the player holds a subsequence of it; a real shuffle still wins |
+| The 250 ms position poll copied the whole 80-field state, recomposing every reader 4×/s | `PlaybackProgress` holds position and duration; only the progress consumers recompose |
+| No Android-runtime tests; the Room migration and insert paths were only reasoned about | `androidTest` with a v1→v2 migration test and a metadata-preservation test, run on an emulator in CI |
+| Every play and every playlist add reset `playTime`, `liked`, `inLibrary`, and `dateAdded` (plain upsert of `fromTrack`) | `insertSongIfAbsent` then `refreshSongMetadata`, which touches descriptive columns only |
+| YouTube cookie and Discord token were plaintext in prefs | Encrypted with a Keystore-held AES key in `tuneplayer_credentials.xml`; plaintext copy deleted on first write |
+| `song.liked`, `search_history`, `format`, and `lyrics` were written only by the one-shot legacy importer | Favourites and search history have live writers; the dead tables were dropped from the DAO |
+| `ThemeController` held four independent flags, so an accent change invalidated every theme reader and was briefly visible with the old dark flag | One immutable `ThemeState`; a change is a single assignment |
 
-**Why.** Every composable that read any part of `uiState` is currently checked
-against a changed object four times a second. The consumers that only need
-progress (seek bar, elapsed label, lyric highlighting) then update independently
-of the queue, library, and settings consumers.
+## 3. Next
 
-**Trigger.** Any report of jank while a track plays, or when profiling shows
-`TunePlayerScreen` recomposing at 4 Hz.
+### R-1. Encrypt the remaining session fields (S3, small)
 
-**Cost.** Touches about a dozen call sites, no behaviour change. Low risk, but it
-is a refactor across the whole UI layer, so it needs a device to confirm.
+**What.** `CredentialVault` covers the cookie and the Discord token. The YouTube
+data-sync id and auth-user index still sit in `tuneplayer_settings.xml`. They
+are not bearer credentials on their own, but they belong with the cookie.
 
-### R-2. Restore a queue of remote tracks (S3)
+**Trigger.** Next time the login flow is touched.
 
-**What.** `maybeRestoreQueue()` drops saved ids it cannot resolve from memory
-(`ui/viewmodel/QueueController.kt:166`). Resolve them from the `song` table
-instead, and let a YouTube item stay unresolved until the player reaches it.
+**Cost.** One setter pair; the vault is already there.
 
-**Why.** A 40-track YouTube queue can restore as a handful of tracks after a
-process death. `recordHistory` already stores a `song` row for every track that
-played, so the data to rebuild the queue exists.
+### R-2. Index `playlist_song_map.songId` (S3, small)
 
-**Caution.** An unresolved item cannot be handed to ExoPlayer, and queue
-positions must still line up with the player's list. The restore path needs to
-resolve the first item, then resolve each following item as it becomes current.
-That is why this is a playback-flow change rather than a query swap, and why it
-needs a device to confirm.
+**What.** The foreign key cascades on delete, and the child column has no index,
+so SQLite scans the whole map for every deleted song. The entity records this as
+a deliberate deferral. It needs schema v3 plus a migration, which is why it is
+not in phase 2.
 
-**Trigger.** A report of losing queue contents after the app is backgrounded and
-killed, which on aggressive OEM builds is the normal path.
+**Trigger.** A library large enough for song deletion to be noticeable, or the
+next schema change for any other reason — then take both at once.
+
+**Cost.** `@ColumnInfo(index = true)`, a `MIGRATION_2_3`, a bump to version 3,
+and one line in `MigrationTest`.
 
 ### R-3. One storage design for lyrics (S3)
 
-**What.** Decide between Room (`lyrics` table, DAO already exists) and
-SharedPreferences (`LyricsCache`, currently live). Delete the loser, including
-the table if that is the answer — which needs a schema v3 migration.
+**What.** Decide between Room (`lyrics` table) and SharedPreferences
+(`LyricsCache`, which is live). Delete the loser, including the table if that is
+the answer — needs schema v3, so it pairs with R-2.
 
-**Why.** Two designs for one feature means the next contributor picks whichever
-file they open first.
+**Why.** The DAO no longer exposes lyrics, so the table now has no access path at
+all. Two designs for one feature means the next contributor picks whichever file
+they open first.
 
-**Trigger.** The next lyrics feature (translation, per-line editing, sharing).
+**Trigger.** The next lyrics feature (translation, per-line editing, sharing), or
+R-2's migration.
 
-### R-4. Add the three device tests that matter (S4)
+### R-4. Finish or abandon the favourites/search move (S4)
 
-**What.** Add `androidTest` with three tests only: a Room migration test from
-schema v1 to current, a `PlaybackService` start/play/pause smoke test with a
-`MediaController`, and one Compose test that walks the back stack.
+**What.** Phase 2 mirrored both into Room, so SQL now has the data. The reads
+still come from prefs. Either make Room the read path (`likedSongs()`,
+`recentSearches()` as `Flow`) or accept the mirror as the end state.
 
-**Why.** This audit could not verify anything that needs an Android runtime. A
-three-test instrumentation suite is the difference between "should work" and
-"verified".
+**Why.** A mirror that nothing reads is a copy that can silently drift; the
+current state is better than before but not finished.
 
-**Trigger.** Before the next release that changes playback or the schema.
+**Trigger.** A feature that needs to join favourites or history with songs in a
+query — for example "most played among liked".
 
-### R-5. Delete the DAO methods nothing calls (S3)
+### R-5. A playback smoke test on a real player (S4)
 
-**What.** `allSongs()`, `allPlayCounts()`, `topTracksWithPlays()`,
-`totalEventCount()`, `insertSearchHistory()`, `recentSearches()`,
-`upsertFormat()`, `upsertLyrics()`, `likedSongs()`.
+**What.** The instrumentation suite covers Room only. A
+`PlaybackService` start/play/pause test through a `MediaController`, and one
+Compose test walking the back stack, would cover the two remaining untested
+surfaces.
 
-**Why.** Nine methods, zero callers. Keeping them costs nothing at runtime but
-misleads: a reader has to check each one before believing the DAO.
+**Why.** Everything in the playback engine is still reasoned from the Media3
+contract, not observed.
 
-**Exception.** `likedSongs()` and `recentSearches()` return `Flow` and are the
-natural first step of R-6. Keep those two if R-6 is going to happen; delete the
-rest now.
+**Trigger.** Before a release that changes the crossfade or session code.
 
-**Trigger.** Immediately, once R-6 is either scheduled or decided against.
+## 4. Later — real, not urgent
 
-### R-6. Finish or abandon the Room migration for favourites and search history (S4)
+### R-6. Split the remaining UI state (S3)
 
-**What.** Favourites live in `FavoriteStore` prefs and are mirrored nowhere;
-search history lives in `SettingsStore` while a `search_history` table sits
-empty. Either finish the move or delete the tables.
+**What.** Progress is out of `TunePlayerUiState`, but 78 fields remain in one
+object. Library data, queue, search results, and settings could be separate
+holders on the same pattern.
 
-**Why.** `LegacyJsonMigrator` exists specifically because this move was started.
-Half-finished migrations are the most expensive kind of debt: both paths must be
-maintained and they can drift.
+**Why.** `PlaybackProgress` fixed the 4 Hz case, which was the only one writing
+that often. The rest change on user action, so the remaining cost is bounded.
 
-**Trigger.** The next feature that needs to join favourites or history with
-songs in a query.
+**Trigger.** Profiling shows a recomposition cascade traceable to an unrelated
+field, or a report of jank while scrolling with a large library.
 
-## 3. Later — real, not urgent
-
-### R-7. Move credentials out of plaintext prefs (S3)
-
-**What.** The YouTube cookie and Discord token are still plaintext in
-`tuneplayer_settings.xml`. Cloud backup no longer carries them (fixed), private
-storage still holds them.
-
-Options, in order of preference:
-
-1. **Keystore-wrapped file, own implementation.** Generate an AES key in the
-   Android Keystore, encrypt the two strings, store ciphertext in prefs. About
-   80 lines, no dependency, survives the `security-crypto` deprecation.
-2. **`androidx.security:security-crypto`.** Milestone API is deprecated with no
-   replacement; using it means a migration later anyway.
-
-Both need a one-time migration that reads the old plaintext once, writes
-ciphertext, and clears the old keys.
-
-**Trigger.** A release where the account session becomes long-lived, or a report
-of the data directory being readable by another tool.
-
-### R-8. Unify `ThemeController` into the ViewModel state (S3)
-
-**What.** Delete the process-global `object ThemeController` (`ui/ThemeController.kt:11`)
-and read theme settings from `uiState` inside `MainActivity`, applying them
-before `setContent`.
-
-**Why.** Two sources of truth for theme today. One source is the app-wide
-pattern everywhere else.
-
-**Trigger.** A second Activity, a widget configuration screen, or Compose
-previews that need a theme.
-
-**Caution.** `MainActivity` reads the settings synchronously from prefs before
-the first composition. Keep that: reading them from the ViewModel instead would
-mean a frame of the wrong theme at launch.
-
-### R-9. Add `LICENSE` (S4)
-
-The repository is public with no license, which means the default is
-all-rights-reserved even though the code is readable. Choosing a license is the
-owner's decision. Recording it here so it is not silently forgotten.
-
-### R-10. Local library: folders and incremental scanning (S3, feature)
+### R-7. Local library: folders and incremental scanning (S3, feature)
 
 `LocalMusicRepository` issues one query and returns everything. There is no
 folder grouping, no `dateModified` tracking, and no `ContentObserver`. On a
-50,000-track library that is a multi-second scan on every refresh, and the
-grouping UI only offers songs/albums/artists.
+50,000-track library that is a multi-second scan on every refresh.
 
 **Trigger.** A user report of slow library load, or a request for folder
 browsing. Not worth pre-building.
+
+### R-8. Add `LICENSE` (S4)
+
+The repository is public with no license, which means all-rights-reserved by
+default even though the code is readable. Choosing a license is the owner's
+decision.
 
 ## 4. Won't do
 
@@ -224,14 +187,22 @@ once the surface it tests has stopped moving.
 Builds run in GitHub Actions, not on a developer machine:
 
 ```bash
-gh workflow run android.yml --ref <branch>   # debug + unit tests + release (R8)
+gh workflow run android.yml --ref <branch>   # debug + unit + R8 + instrumentation
 gh run watch                                 # job steps and parsed JUnit totals
 ```
 
-The debug job prints `tests=… failures=… suites=…`, so a suite that stopped
-being collected is visible rather than passing silently. The pre-release job is
-the only one that runs `assembleRelease`, and needs `workflow_dispatch` (or a
-push to `main`) to run at all.
+Four jobs, each printing its own parsed totals so a suite that stopped being
+collected is visible rather than passing silently:
+
+| Job | Command | Covers |
+| --- | --- | --- |
+| Debug | `:app:assembleDebug :app:testDebugUnitTest` | JVM logic, APK packaging |
+| Instrumentation | `:app:connectedDebugAndroidTest` | Room migration, insert paths (API 34 emulator) |
+| Pre-Release | `:app:assembleRelease` | R8, keep rules, lint-vital |
+| Release | same, on a `v*` tag | GitHub release upload |
+
+The pre-release job needs `workflow_dispatch` (or a push to `main`) to run at
+all, because it is the only CI path through R8.
 
 What still needs a device: notification controls, permission prompts, crossfade
 audio, widget updates, Bluetooth transport.

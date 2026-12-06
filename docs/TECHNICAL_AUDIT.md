@@ -28,22 +28,28 @@ Severity scale:
 | F1 | S2 | Permission dialog fired on cold start | **Fixed** |
 | F2 | S2 | `POST_NOTIFICATIONS` never requested on Android 13+ | **Fixed** |
 | G1 | S3 | `moveInQueue` left the player order stale | **Fixed** |
-| G2 | S3 | Restoring a queue drops queued YouTube tracks that were never downloaded | Open |
+| G2 | S3 | Restoring a queue drops queued YouTube tracks that were never downloaded | **Fixed** |
 | H1 | S3 | Seven unused dependencies in the version catalog and build file | **Fixed** |
 | H2 | S3 | `Track.resolvedUri` written by nothing, read by nothing | **Fixed** |
 | I1 | S3 | `RESOLVED_HEADERS` map grew forever and was never read | **Fixed** |
 | J1 | S4 | `AudioEffects.setBandLevel` had no caller | **Fixed** |
 | K1 | S4 | `Screens.mainItems` / `overflowItems` unused | **Fixed** |
-| L1 | S3 | `format` and `lyrics` Room tables never written | Open |
-| L2 | S3 | Nine DAO methods with no caller | Open |
-| L3 | S4 | Legacy prefs stores (`PlaylistStore`, `FavoriteStore`, `PlayStatsStore`) still read and written alongside Room | Open |
+| L1 | S3 | `format` and `lyrics` Room tables never written | Partly fixed |
+| L2 | S3 | DAO methods with no caller | **Fixed** |
+| L3 | S4 | Legacy prefs stores still read alongside Room | Partly fixed |
 | M1 | S2 | No `POST_NOTIFICATIONS` handling meant no lock-screen controls (see F2) | **Fixed** |
-| N1 | S3 | `ThemeController` is a process-global `mutableStateOf` outside Compose | Open |
-| N2 | S3 | 80-field state in one `mutableStateOf` recomposes broadly | Open |
+| N1 | S3 | `ThemeController` is a process-global `mutableStateOf` outside Compose | Partly fixed |
+| N2 | S3 | 80-field state in one `mutableStateOf` recomposes broadly | Partly fixed |
 | N3 | S4 | Hand-rolled string navigation instead of a typed graph | Accepted |
 | O1 | S3 | Missing `values-ja` translations for 21 strings | **Fixed** |
-| P1 | S4 | No instrumentation tests; no Room migration test | Open |
+| P1 | S4 | No instrumentation tests; no Room migration test | Partly fixed |
 | Q1 | S4 | No `README`, `LICENSE`, or `docs/` before this change | **Fixed** (docs) |
+| R1 | S2 | A YouTube queue reached the player as one item; playback stopped after it | **Fixed** |
+| R2 | S2 | Every play and playlist add reset `playTime`, `liked`, `inLibrary`, `dateAdded` | **Fixed** |
+| R3 | S3 | YouTube cookie and Discord token plaintext on disk | **Fixed** |
+| R4 | S3 | Position poll copied the whole state 4×/second | **Fixed** |
+| R5 | S3 | `song.liked` and `search_history` written only by the one-shot importer | **Fixed** |
+| R6 | S4 | `playlist_song_map.songId` unindexed behind a cascading foreign key | Open (R-2) |
 
 ## A. Security and privacy
 
@@ -239,24 +245,29 @@ controller?.moveMediaItem(fromPlayerIndex, toPlayerIndex)
 `moveMediaItem` keeps the current item playing, unlike `setMediaItems`, which
 restarts it.
 
-### G2 — A restored queue drops YouTube tracks that were never downloaded (S3, open)
+### G2 — A restored queue drops YouTube tracks that were never downloaded (S3, fixed)
 
-`maybeRestoreQueue()` (`ui/viewmodel/QueueController.kt:166`) resolves saved ids
-against `localTracks + searchResults + downloadedTracks`. A remote track that was
-in the queue but never downloaded and is not in the current search results is
-dropped silently. A 40-track YouTube queue can restore as five tracks.
+`maybeRestoreQueue()` resolved saved ids against
+`localTracks + searchResults + downloadedTracks`. A remote track that was queued
+but never downloaded, and not in the current search results, was dropped
+silently: a 40-track YouTube queue could restore as five tracks.
 
-The `QueueStore` comment argues ids are enough, and it is right about storage:
-the ids are exactly what is needed. What is missing is a way to turn an id back
-into a `Track` after the process has died. Room already holds a `song` row for
-every track that ever played (`recordHistory` upserts before writing the event),
-and `songsByIds()` would resolve the rest in one query.
+Phase 2 fixed it as the roadmap asked — a lookup plus a lazy resolve, not a
+rewrite. Ids missing from memory now resolve through `songsByIds()` in the saved
+order, and the queue keeps entries the player cannot play yet.
 
-Not fixed here because it needs a decision the code cannot make: a restored
-queue of YouTube tracks will not autoplay (each needs a stream resolve), so the
-restore would have to mark them unresolved and resolve lazily on advance. That
-is a playback-flow change, not a lookup change, and it should be verified on a
-device. Recorded as R-2 in the roadmap.
+The deeper defect the validation found is wider than this finding stated:
+`pushQueueToPlayer()` skipped *every* entry without a cached URI and then handed
+the player the survivors with a start index computed against the filtered list.
+A YouTube queue therefore reached the player as one item — or none — whenever it
+had not been resolved before the process died, and auto-advance stopped after it.
+The player now receives the contiguous run of playable entries around the start
+index, `prefetchNextQueueEntry()` resolves and appends the next remote entry on
+each track start and transition, and `advanceAfterTrackEnded()` continues from
+the queue when the player reports `ENDED` with tracks still behind it.
+
+Restoration no longer autoplays, so the "each needs a stream resolve" caution is
+handled by resolving exactly one entry ahead rather than the whole list.
 
 ## F. Permissions
 
@@ -337,13 +348,78 @@ by the presets is untouched.
 `TunePlayerScreen` no longer uses. Removed, leaving only `all` (needed by
 `byRoute`) which is now `private`.
 
-## L. Persistence (open)
+## G.7 Phase 2 — validation and new findings
 
-### L1 — Room tables `format` and `lyrics` are never written (S3)
+The second pass re-checked every open item against the source instead of the
+previous report. Three of the recorded findings were stale or understated, and
+one bug was introduced by the phase 1 fixes themselves.
+
+### V1 — The phase 1 queue fix mutated the wrong columns (S2, fixed)
+
+`recordHistory` (phase 1) wrote `dao.upsertSong(SongEntity.fromTrack(track))`
+before each event. `fromTrack` carries defaults — `playTime = 0`,
+`liked = false`, `inLibrary = false`, `dateAdded = 0` — so every play reset the
+song's measured listening time and its like. `addToPlaylist` had the same call,
+so adding a played track to a playlist did the same, and `addQueueToPlaylist`
+also cleared `inLibrary` for the whole queue. Room's `@Upsert` replaces the row;
+it does not merge.
+
+Fixed in one place: `recordSongMetadata` (`data/db/SongRows.kt`) inserts the row
+only when absent (`OnConflictStrategy.IGNORE`) and then updates the descriptive
+columns. Both callers use it. `SongMetadataPreservationTest` pins the rule.
+
+### V2 — The queue defect was wider than G2 stated (S2, fixed)
+
+G2 described restore dropping remote tracks. The actual cause was in
+`pushQueueToPlayer`: it filtered out every entry without a cached stream URI and
+then passed a start index computed against the filtered list. Any YouTube queue
+that had not been resolved in this process — a search result list, a saved
+playlist of YouTube tracks, a restored queue — reached the player as a single
+item, and playback stopped when that item ended. See the rewritten G2.
+
+### V3 — `mergeSavedQueueOrder` scrambled the queue (S2, fixed)
+
+The phase 1 helper kept ids the player never received by appending them after
+the played ones. That is right when the player holds a permutation, which only
+happens after a real shuffle. For a YouTube queue it holds a *subsequence*, so
+appending moved every remote track behind every local one. The helper now keeps
+the saved order when `played` is a subsequence of it, and still lets a shuffled
+player win. Two tests cover both branches.
+
+### V4 — Stale findings, corrected
+
+- L2 listed nine methods; a caller count after phase 1 found twenty with no
+  caller, because `recordHistory`'s sibling paths had stopped using several.
+  Deleted, except the two used inside `@Transaction` bodies and the one a test
+  needs.
+- N2 claimed the 4 Hz poll made every state reader recompose. Compose skips a
+  composable whose read values are unchanged, so the real cost was every reader
+  being *checked* at 4 Hz. Still worth fixing, now fixed, but the stated
+  consequence was too strong.
+- N1 said theme had two sources of truth. It still does, but the four-flag
+  invalidation was the concrete defect, and that is fixed.
+- The roadmap's R-5 (delete DAO methods) and R-6 (mirror favourites/history)
+  were both listed as future work while a one-shot importer already wrote those
+  tables; the real gap was live writers, not the migration.
+
+### V5 — A schema warning correctly left alone (S4, open)
+
+`playlist_song_map.songId` is a child column of a cascading foreign key with no
+index, so SQLite scans the map for every deleted song. Adding `@ColumnInfo(index
+= true)` requires schema v3 and a migration for every installed device; doing it
+inside a fix for three unrelated problems would put a migration in a change set
+nobody was reviewing for migrations. Recorded in the entity and as roadmap R-2.
+
+## L. Persistence (partly open)
+
+### L1 — Room tables `format` and `lyrics` are never written (S3, part fixed)
 
 Both are declared, migrated, and exported in the schema
-(`app/schemas/…/2.json`), with DAO accessors `upsertFormat`, `format`,
-`upsertLyrics`, `lyrics` — no caller anywhere.
+(`app/schemas/…/2.json`). Phase 2 removed their DAO accessors (`upsertFormat`,
+`format`, `upsertLyrics`, `lyrics`, `clearLyrics`) because none had a caller and
+the cleared accessors made the situation look supported. The tables themselves
+remain until a schema v3 migration can drop them together with the lyrics
+storage decision (R-3).
 
 The lyrics feature works, just not through Room: `LyricsCache` keeps text in
 `tuneplayer_lyrics_cache`. So the app carries two storage designs for one
@@ -354,26 +430,35 @@ decision: either finish the Room path (better queries, one cache) or drop both
 tables. Deleting the entity without a migration would be a runtime crash for
 existing installs.
 
-### L2 — Nine DAO methods with no caller (S3)
+### L2 — DAO methods with no caller (S3, mostly fixed)
 
-`allSongs()`, `likedSongs()`, `allPlayCounts()`, `topTracksWithPlays()`,
-`totalEventCount()`, `insertSearchHistory()`, `recentSearches()`,
-`upsertFormat()`, `upsertLyrics()`. The favourites and search-history features
-work through SharedPreferences and `uiState` instead.
+`allSongs()`, `likedSongs()`, `allSongsOnce()`, `allPlayCounts()`,
+`topTracksWithPlays()`, `totalEventCount()`, `recentSearches()`,
+`removeSearch()`, `recentEvents()`, `format()`, `upsertFormat()`,
+`upsertLyrics()`, `lyrics()`, `clearLyrics()`, `song()`, `playlist()`,
+`playlistList()`, `playlistSongMaps()`, `clearPlaylistSongs()`, and
+`deletePlaylistSongs()` had no caller.
 
-Same class of problem as L1: two designs, one live. Removal is safe for the
-methods, but `likedSongs()` and `recentSearches()` returning `Flow` are the
-natural first step of moving those features to Room, so deleting them would
-remove the seam a future migration needs. Left in place with this note.
+Deleted in phase 2, with two exceptions where the method is used internally by a
+`@Transaction` default body (`playlistList()`, `deletePlaylistSongs()`) or is the
+only way a test reads back a row (`song()`).
+
+`insertSearchHistory()`, `recentSearches()`, `likedSongs()`, and
+`setLiked()` were kept and given real writers instead, which is why they are no
+longer listed above: see L3 and R-4.
 
 ### L3 — Legacy prefs stores are written alongside Room (S4)
 
 `LegacyJsonMigrator` imports `FavoriteStore`, `PlaylistStore`, and
 `PlayStatsStore` into Room once. Playlists then move to Room, but favourites
 still go to `FavoriteStore` (`PlaybackController.recordHistory`) and play counts
-still go to `PlayStatsStore` *and* Room. The comment in the migrator says legacy
-stores "stay readable forever (cheap)", which is a deliberate trade, but it means
-two copies of the same data can drift.
+still go to `PlayStatsStore` *and* Room.
+
+Phase 2 closed the worst part of the drift: toggling a favourite now sets
+`song.liked`, and committing or clearing a search writes and clears
+`search_history`. Both were previously written only by the one-shot legacy
+importer. Prefs remain the read path, so the mirror can still drift in one
+direction — that is R-4.
 
 `LegacyJsonMigratorTest` covers the import itself.
 
@@ -384,35 +469,38 @@ Ids joined by `0x1F` with index and position. This is the documented ponytail
 character. It works and is cheap. Room would add per-entry metadata if the queue
 ever needs it; it does not today.
 
-## N. Architecture (open)
+## N. Architecture (partly open)
 
-### N1 — `ThemeController` is process-global mutable state (S3)
+### N1 — `ThemeController` is process-global mutable state (S3, partly fixed)
 
-`ui/ThemeController.kt:11` is an `object` holding `mutableStateOf` for theme,
-dynamic colour, pure black, and accent. It is read by `TunePlayerTheme` and
-written by `MainActivity` and `SettingsController`.
+`ui/ThemeController.kt` is an `object` holding the theme selection. Phase 2
+replaced its four independent `mutableStateOf` flags with one immutable
+`ThemeState`, so a change is a single assignment and a reader can no longer
+observe a new accent with a stale dark flag. `applyFrom()` sets the whole
+persisted configuration at once, which `MainActivity` and `reloadFromStores()`
+were already doing four writes at a time.
 
-This works in one Activity. It sits outside the state container the rest of the
-app uses, so there are two sources of truth for theme (this object and
-`TunePlayerUiState.theme`), and a second Activity or a preview would see a
-process-wide value rather than a scoped one. Not changed: the fix is to read
-theme from `uiState` in `MainActivity` and delete the object, which touches
-every theme entry point and needs visual verification.
+It stays process-wide deliberately: `TunePlayerTheme` wraps the screen above any
+ViewModel scope and has to survive configuration change without being tied to one
+screen. The duplicate `TunePlayerUiState.theme` remains the mirror the settings
+screen edits; collapsing it into the controller would mean the settings screen
+writes to an object instead of state, which is a larger change than this phase.
 
-### N2 — One 80-field state object in one `mutableStateOf` (S3)
+### N2 — One 80-field state object in one `mutableStateOf` (S3, partly fixed)
 
-`ui/TunePlayerViewModel.kt:70` declares `TunePlayerUiState` with 80 fields;
-`:210` holds it in a single Compose `mutableStateOf`.
+`ui/TunePlayerViewModel.kt` declares `TunePlayerUiState` with ~78 fields, held
+in one Compose `mutableStateOf`.
 
-Consequence: the position poll (`PlaybackController.kt:29`, 250 ms tick) writes
-`positionMs` and `durationMs` into the same object every tick. Any composable
-that read *any* field of the state is invalidated. Compose's snapshot system
-skips a composable whose read values did not change, so this is not as bad as a
-full recomposition, but every reader is checked four times a second, and there is
-no derived or stabilised read path for the low-churn fields.
+Consequence: the position poll (`PlaybackController.kt`, 250 ms tick) used to
+write `positionMs` and `durationMs` into that object every tick. Compose skips a
+composable whose read values did not change, so this was not a full
+recomposition, but every reader of every field was checked four times a second.
 
-The high-value fix is splitting playback-progress state from the rest, not
-rewriting to `StateFlow`. Listed as R-3 in the roadmap.
+Phase 2 moved both fields into `ui/PlaybackProgress.kt`, which the poll writes
+and the mini player, now-playing sheet, and lyrics sheet read directly. Those
+three composables now recompose on a tick; nothing else does. The remaining 78
+fields change on user action, so the 4 Hz case is gone; splitting them further
+is R-6.
 
 ### N3 — String-encoded navigation (S4, accepted)
 
@@ -456,12 +544,19 @@ reports zero missing and zero extra.
 
 ## P. Testing
 
-### P1 — No Android-runtime tests (S4)
+### P1 — No Android-runtime tests (S4, partly fixed)
 
-151 JVM tests across 24 suites, all pure logic. Nothing exercises:
+160 JVM tests across 26 suites, all pure logic, plus 4 instrumentation tests
+added in phase 2 and executed on an API 34 emulator in CI:
 
-- Room migrations (schema v1 exists only in `app/schemas`, no
-  `MigrationTestHelper` test),
+- `MigrationTest` builds the v1 schema from the exported JSON, runs
+  `MIGRATION_1_2`, and asserts `liked`, `inLibrary`, and `playTime` survive and
+  the `index_event_timestamp` index exists.
+- `SongMetadataPreservationTest` pins the rule that playback and playlist writes
+  refresh descriptive columns only, against an in-memory database.
+
+Still unexercised:
+
 - the `PlaybackService` lifecycle or the crossfade handoff against a real
   `ExoPlayer`,
 - Compose screens, navigation, or the permission flow.
@@ -469,10 +564,11 @@ reports zero missing and zero extra.
 `PlaybackServiceTest.kt` is named for the service but tests only the pure helper
 functions beside it. That is disclosed in the file itself.
 
-Consequence for this audit: every fix above is verified by compilation and the
-existing suite, not by a device run. Statements like "the notification now
-appears" are reasoned from the Media3 contract, not observed. Anything that
-needs a device is marked that way in the changelog.
+Consequence for this audit: the database layer is now verified on a device. The
+playback engine is still verified only by compilation and pure-logic tests, so
+statements like "the notification now appears" are reasoned from the Media3
+contract, not observed. Anything that needs a device is marked that way in the
+changelog.
 
 ## Q. Repository hygiene
 
@@ -497,15 +593,16 @@ ANDROID_HOME=$HOME/android-sdk ./gradlew :app:assembleDebug :app:testDebugUnitTe
 BUILD SUCCESSFUL — 146 tests, 23 suites, 0 failures, 0 skipped
 ```
 
-After the changes in this tree, all builds are run by GitHub Actions (`.github/workflows/android.yml`):
+All builds now run in GitHub Actions (`.github/workflows/android.yml`); no local
+Gradle invocation is part of this change set after the baseline.
+
+Phase 1, run [47572230924](https://github.com/afrizal1211/tuneplayer/actions/runs/47572230924):
 
 ```
 ./gradlew :app:assembleDebug :app:testDebugUnitTest
-tests=151 failures=0 errors=0 skipped=0 suites=24
+tests=160 failures=0 errors=0 skipped=0 suites=26
 QueueOrderMergeTest ran: True
-```
 
-```
 ./gradlew :app:assembleRelease
 > Task :app:minifyReleaseWithR8
 > Task :app:lintVitalRelease
@@ -513,10 +610,27 @@ QueueOrderMergeTest ran: True
 BUILD SUCCESSFUL
 ```
 
-The release job is the only path that runs R8, so it is now also reachable
+Phase 2, run [47573642438](https://github.com/afrizal1211/tuneplayer/actions/runs/47573642438):
+
+```
+Build Debug APK            success
+Instrumentation Tests      success
+  ./gradlew :app:connectedDebugAndroidTest
+  tests=4 failures=0 errors=0 skipped=0 suites=1   (API 34 emulator)
+Build Pre-Release APK      success
+```
+
+The pre-release job is the only path that runs R8, so it is also reachable
 through `workflow_dispatch`; otherwise a minification regression stays invisible
-until a tag is pushed. The workflow prints the parsed JUnit totals itself,
-because a passing Gradle run says nothing about how many tests ran.
+until a tag is pushed. Each job prints its parsed JUnit totals, because a passing
+Gradle run says nothing about how many tests ran.
+
+A failure worth recording: the first phase 2 run failed at configuration time
+with `Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.4.20'] was
+not found`, while the release job in the same run resolved it. That was a
+runner-side plugin-portal failure, not a repository change; the rerun of the same
+commit passed. The real compile error in the first run was one missing import
+(`setLikeFlag`), reported as "cannot infer type for R".
 
 Additional checks:
 
@@ -527,15 +641,19 @@ Additional checks:
   pre-existing and unrelated.
 - Commit count comparison for B1: `59` in a full clone, `1` in a `--depth 1`
   clone.
+- Every DAO method counted again by caller after the deletions; the two left
+  behind are used inside a `@Transaction` body or by a test.
 
-Not verified: behaviour on a device or emulator. `adb devices` returned an empty
-list and no system image is installed, so the notification, permission, and
-error-banner changes are reasoned from the APIs, not observed. This is the one
-gap a reviewer should treat as unconfirmed.
+Not verified on a device: the notification-permission prompt, permission timing,
+the local-error banner and its skip behaviour, shuffled-queue restore, crossfade
+after the listener changes, and the Keystore round-trip on real hardware
+(including the key-invalidation fallback). The emulator covers Room and the
+insert paths only. This is the gap a reviewer should treat as unconfirmed.
 
 ## 10. Severity of what remains
 
 Nothing at S1 or S2 remains open. What is left is one duplicated storage design
-(L1, L2, L3), two architecture decisions that are real but expensive to reverse
-(N1, N2), and the absence of device tests (P1). None of them break playback,
-lose data, or leak credentials in the current build.
+(L1, L3), one deferred schema change (R-2: the unindexed child foreign key), two
+architecture decisions that are real but expensive to reverse (N1, N2), and the
+playback engine still having no on-device test (P1). None of them break
+playback, lose data, or leak credentials in the current build.

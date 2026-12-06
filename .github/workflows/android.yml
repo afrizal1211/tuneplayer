@@ -137,16 +137,21 @@ jobs:
           import glob
           import xml.etree.ElementTree as ET
 
-          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
-          suites = []
+          keys = ("tests", "failures", "errors", "skipped")
+          totals = dict.fromkeys(keys, 0)
+          classes = []
           for path in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
               root = ET.parse(path).getroot()
-              for key in totals:
-                  totals[key] += int(root.get(key, 0))
-              suites.append(root.get("name", ""))
+              # AGP writes one combined report whose root is <testsuites>; the
+              # per-class <testsuite> nodes are its children.
+              nodes = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              for node in nodes:
+                  for key in keys:
+                      totals[key] += int(node.get(key, 0))
+                  classes.append(node.get("name", "?"))
 
-          print(" ".join(f"{k}={v}" for k, v in totals.items()), f"suites={len(suites)}")
-          for name in sorted(suites):
+          print(" ".join(f"{k}={v}" for k, v in totals.items()), f"classes={len(classes)}")
+          for name in sorted(classes):
               print("ran:", name)
           PY
 

@@ -5,10 +5,10 @@ is `versionName` in `app/build.gradle.kts`.
 
 ## [Unreleased] — audit pass on 1.0.14
 
-Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After this change
-set, GitHub Actions runs `:app:assembleDebug`, `:app:testDebugUnitTest` (151
-tests, 24 suites, 0 failures, 0 skipped), and `:app:assembleRelease`, which is
-the only path through R8.
+Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
+change set, CI reports 160 JVM tests in 26 suites and 4 instrumentation tests,
+all green, plus a successful R8 release build. Exact runs are cited in
+`docs/TECHNICAL_AUDIT.md` section 9.
 
 ### Security
 
@@ -119,13 +119,114 @@ the only path through R8.
   `workflow_dispatch`, so R8 and the keep rules can be checked without pushing
   a tag.
 
-### Not verified
+### Not verified (phase 1)
 
-No device or emulator was available (`adb devices` was empty and no system image
-is installed). The notification-permission, permission-prompt, error-banner, and
-crossfade changes are reasoned from the Media3 and Android contracts and compile
-cleanly, but were not observed running. Confirm those five behaviours on a
-device before tagging a release.
+No device or emulator was available locally. The notification-permission,
+permission-prompt, error-banner, and crossfade changes are reasoned from the
+Media3 and Android contracts and compile cleanly, but were not observed running.
+Phase 2 added an emulator job, which now covers the database layer only.
+
+### Not verified (phase 2)
+
+The API 34 emulator runs the Room tests, so the migration and insert paths are
+verified. Still unobserved: the notification-permission prompt, permission
+timing, the local-error banner and its skip behaviour, shuffled-queue restore
+across a real process death, crossfade after the listener changes, and the
+Keystore round-trip on real hardware - including the key-invalidation fallback,
+which is the branch that keeps a device change from signing the user out.
+Confirm those on a device before tagging a release.
+
+
+## Phase 2 — roadmap validation
+
+The second pass re-read the source for every open finding before implementing.
+It found that three recorded findings were understated, and that phase 1 had
+introduced one data-loss bug of its own.
+
+### Security
+
+- **The YouTube cookie and Discord token are now encrypted at rest.** They were
+  plaintext in `tuneplayer_settings.xml`; backup rules stopped them leaving the
+  device but anything with root or a private-storage backup could read them.
+  `CredentialVault` generates an AES-256 key inside the Android Keystore (GCM, no
+  padding) and keeps `v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`.
+  Existing plaintext values keep working through a read fallback and are deleted
+  on the first write. If the Keystore rejects the key, the value is stored the
+  old way and the failure is logged, so a device change cannot silently sign the
+  user out. Both files are excluded from cloud backup and device transfer.
+
+### Fixed
+
+- **A YouTube queue reached the player as a single track.** `pushQueueToPlayer`
+  skipped every entry without a cached stream URI and then gave the player a
+  start index computed against the filtered list. A search-result queue, a saved
+  playlist of YouTube tracks, or a restored queue became one item, and playback
+  stopped when it ended. The player now receives the contiguous run of playable
+  entries around the current one, and the next remote entry is resolved and
+  appended on each transition. `advanceAfterTrackEnded` continues from the queue
+  when the player reports `ENDED` with tracks still behind it.
+- **Every play and every playlist add reset that song's history.** Both paths
+  wrote the track with a plain upsert of `SongEntity.fromTrack`, whose defaults
+  are `playTime = 0`, `liked = false`, `inLibrary = false`, `dateAdded = 0`; Room's
+  `@Upsert` replaces the row rather than merging. Measured listening time and the
+  like flag were therefore cleared on each play, and adding the queue to a
+  playlist cleared `inLibrary` for every track in it. Both now go through
+  `recordSongMetadata`: insert only when absent, then refresh descriptive columns.
+- **A restored queue dropped every YouTube track that was not downloaded.** Ids
+  missing from memory now resolve from the `song` table in the saved order.
+- **Queue sync scrambled the order.** `mergeSavedQueueOrder` appended ids the
+  player did not hold, which is correct only when the player holds a permutation
+  (a real shuffle). For a partial player list it moved every remote track behind
+  every local one. The saved order is now kept when the player's list is a
+  subsequence of it.
+- **`song.liked` and `search_history` were written only by the one-shot legacy
+  importer**, so Room and prefs drifted. Favourites and committed searches now
+  write both. The prefs stores remain the read path.
+- **`ThemeController` had four independent flags.** Changing the accent
+  invalidated every theme reader and was briefly observable with the old dark
+  flag. It now holds one immutable `ThemeState`; `applyFrom()` sets the whole
+  persisted configuration in one assignment.
+
+### Performance
+
+- **The 250 ms position poll no longer copies the whole UI state.** Position and
+  duration moved into `PlaybackProgress`; the mini player, now-playing sheet, and
+  lyrics sheet read it directly, so a tick recomposes those three and nothing
+  else. The other ~78 state fields are unchanged.
+
+### Added
+
+- **Instrumentation tests, run on an emulator in CI** (`androidTest` existed
+  nowhere before). `MigrationTest` builds the v1 schema from the exported JSON,
+  runs `MIGRATION_1_2`, and asserts `liked`/`inLibrary`/`playTime` survive and
+  the event index is created. `SongMetadataPreservationTest` pins the upsert rule
+  above against an in-memory database. A new CI job boots an API 34 emulator with
+  KVM and runs `connectedDebugAndroidTest`.
+- Unit tests for `PlaybackProgress` and `ThemeState`, and three more cases in
+  `QueueOrderMergeTest` covering subsequence detection, shuffled precedence, and
+  next-unresolved lookup.
+- A CI step that prints parsed instrumentation totals, because a JUnit report
+  with an empty suite name looks the same as a suite that never ran.
+
+### Removed
+
+- Sixteen DAO methods with no caller (previous count was nine; a fresh count
+  found more). Two are kept because a `@Transaction` body uses them, and `song()`
+  because a test reads back through it.
+
+### Behaviour changes worth knowing
+
+- Restoring a queue no longer needs every track to be already resolvable, so a
+  YouTube queue survives a process death intact. The first restored track still
+  requires a resolve before it plays, as before.
+- Auto-advance across a partially resolved queue now continues instead of
+  stopping, which also means a queue of unresolvable tracks advances through them
+  rather than halting at the first failure.
+
+### CI
+
+- New `Instrumentation Tests` job (API 34 emulator, KVM enabled) printing its own
+  parsed totals and uploading reports.
 
 ## [1.0.14] — previous
 

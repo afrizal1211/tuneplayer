@@ -59,7 +59,7 @@ TunePlayerUiState
   library        localTracks, visibleLocalTracks, librarySort, grouping, gridLayout
   search         searchResults, searchSuggestions, searchFilter, searchHistory
   youtube        homeRecommendations, detailTracks, audioInfo
-  playback       playbackQueue, queueIndex, currentTrack, positionMs, durationMs,
+  playback       playbackQueue, queueIndex, currentTrack,
                  isPlaying, isBuffering, repeatMode, isShuffleEnabled, playbackSpeed
   lyrics         lyrics, syncedLyrics, activeLyricIndex, activeWordIndex, offset
   library meta   playlists, playlistTrackIds, songsById, historyTracks, favoriteIds
@@ -68,18 +68,27 @@ TunePlayerUiState
   transient      error, isLoading*, showPlayer, sleepTimer
 ```
 
-It is a Compose `mutableStateOf` field, **not** a `StateFlow`
-(`ui/TunePlayerViewModel.kt:210`). Reads inside composition are tracked
-automatically; there is no lifecycle-aware collection and no `collectAsState`.
+It is a Compose `mutableStateOf` field, **not** a `StateFlow`. Reads inside
+composition are tracked automatically; there is no lifecycle-aware collection and
+no `collectAsState`.
 
 Updates are copy-on-write:
 
 ```kotlin
-uiState = uiState.copy(positionMs = player.currentPosition)
+uiState = uiState.copy(currentTrack = track)
 ```
 
-That is correct but coarse: any field change invalidates every composable that
-read any part of the state.
+That is correct but coarse: assigning a new state object makes Compose re-check
+every composable that read any part of it.
+
+Playback position and duration are therefore **not** in this object. They live
+in `ui/PlaybackProgress.kt`, two `mutableLongStateOf` properties on the
+ViewModel. The position poll writes them four times a second, and only the mini
+player, now-playing sheet, and lyrics sheet read them, so a tick recomposes
+those three and nothing else.
+
+The rule for new state: put it in `TunePlayerUiState` unless it changes faster
+than the user can perceive. Anything polled belongs in its own holder.
 
 ### 3.1 The mixin pattern
 
@@ -127,7 +136,39 @@ field.
 Why two players: a crossfade needs two decoders outputting at once. The
 secondary is created just before the blend, cued to the planned entry point, and
 released on handoff. `TransitionPlanner` decides whether a blend is possible at
-all and what kind.
+all and what kind. Phase 2 did not change this design; nothing in the queue,
+progress, or persistence work touches the crossfade path.
+
+### 4.1 The player holds part of the queue, by design
+
+ExoPlayer can only hold items whose stream URI is already known. A YouTube track
+has no URI until it is resolved, and resolving a 40-track queue up front would
+cost 40 network round trips before the first note.
+
+So the player holds a **contiguous run** of playable entries around the current
+one, and `prefetchNextQueueEntry()` resolves and appends the entry after the
+current one on every track start and transition. `uiState.playbackQueue` always
+holds the full queue.
+
+```
+playbackQueue   [yt:a] [yt:b] [yt:c] [yt:d]        (uiState, full)
+player items     [a]  ->  [a][b] ->  [b][c] ...    (resolved one ahead)
+```
+
+Consequences a reader must know:
+
+- Player indices do **not** address the queue. Always map by media id
+  (`syncQueueIndexFromPlayer`, `playerIndexOf`). This was already true with
+  shuffle on; it is now true always.
+- `Player.STATE_ENDED` can mean "end of the resolved run", not "end of the
+  queue". `advanceAfterTrackEnded()` continues from the queue when tracks
+  remain behind it.
+- Deleting or moving an item uses media-id lookup and tolerates the item not
+  being in the player yet (`moveInQueue`, `removePlayerItemForQueueIndex`).
+- The saved queue is written from the player's real order only when the player
+  holds a permutation of it, which is what a real shuffle produces.
+  Otherwise the saved order is kept, because the player's list is a subsequence
+  and reordering to it would move unresolved tracks to the end.
 
 The service, not the ViewModel, owns audio effects. This is deliberate and
 documented in `PlaybackService.kt`: the session outlives the Activity, so effect
@@ -172,14 +213,42 @@ format(id PK, ...)
 lyrics(songId PK, ...)
 ```
 
-`format` and `lyrics` exist in the schema and are never written by the running
-app (see audit finding **D2**).
+`format` and `lyrics` exist in the schema and have no access path from the
+running app: their DAO methods were removed in phase 2, and the tables stay until
+a schema v3 migration can drop them (audit finding **L1**, roadmap R-3).
+
+`playlist_song_map.songId` declares a cascading foreign key but is **not**
+indexed, so deleting a song scans the whole map. Known and deliberate: the fix is
+schema v3 (roadmap R-2).
+
+### 5.2.1 Two write rules
+
+1. **Never upsert a `SongEntity` built from `Track`.** `fromTrack` carries
+   defaults (`playTime = 0`, `liked = false`, `inLibrary = false`,
+   `dateAdded = 0`), and a plain `@Upsert` replaces the row, so it erases the
+   user's history. Use `recordSongMetadata` (`data/db/SongRows.kt`): insert when
+   absent, then refresh descriptive columns only.
+2. **Favourites and search history write both places.** Prefs are the read path;
+   Room is the mirror (`setLikeFlag`, `insertSearchHistory`). Until R-4 finishes
+   the move, a new write site must do both or the mirror silently drifts.
 
 ### 5.3 SharedPreferences
 
-Five files, one per concern, each wrapped by a typed store class
-(`SettingsStore`, `FavoriteStore`, `QueueStore`, `PlaylistStore`,
-`PlayStatsStore`). The wrapper pattern means key strings never leak into UI code.
+Six files, each wrapped by a typed store class (`SettingsStore`, `FavoriteStore`,
+`QueueStore`, `PlaylistStore`, `PlayStatsStore`, `CredentialVault`). The wrapper
+pattern means key strings never leak into UI code.
+
+`CredentialVault` is the odd one: it holds the YouTube cookie and the Discord
+token in `tuneplayer_credentials.xml`, encrypted with an AES key generated inside
+the Android Keystore (GCM, no padding, random IV per write, stored as
+`v1:<iv>:<ciphertext>`). The key never leaves the Keystore, so the file is
+useless off-device.
+
+`SettingsStore.youtubeCookie` and `.discordToken` read the vault first and fall
+back to the old plaintext key; the first write deletes the plaintext copy. If the
+Keystore rejects the key — a hardware-backed key can be invalidated by a device
+change — the value is stored as before and the failure is logged, because losing
+the credential would log the user out with no explanation.
 
 ## 6. Threading
 
@@ -223,7 +292,7 @@ there is no result-passing mechanism beyond the shared ViewModel.
 
 | Component | Role |
 | --- | --- |
-| `MainActivity` | Only Activity. Parses `EXTRA_OPEN_TAB` from shortcuts and widget taps |
+| `MainActivity` | Only Activity. Parses `EXTRA_OPEN_TAB` from shortcuts and widget taps; applies the persisted theme in one `ThemeController.applyFrom()` before `setContent` |
 | `PlaybackService` | `MediaSessionService`, `foregroundServiceType="mediaPlayback"` |
 | `NowPlayingWidget` | `AppWidgetProvider`; reads a prefs mirror, opens the Activity on tap |
 | `shortcuts.xml` | Launcher long-press shortcuts to YouTube / Queue / Liked |
@@ -241,7 +310,11 @@ These are load-bearing decisions in the current design:
 - **InnerTube via `innertubex`.** No web-view scraping, no third-party API keys.
 - **One module.** No feature modules; package boundaries are enforced by review.
 - **Room for structured data, prefs for scalars.** Migrating either direction is
-  out of scope until a concrete need appears.
+  out of scope until a concrete need appears. The one exception is credentials,
+  which are neither: they are encrypted blobs behind `CredentialVault`.
+- **Two players for crossfade.** Replacing them would mean losing a gapless
+  blend that `TransitionPlanner` already tunes. Phase 2 added regression tests
+  around the queue handoff rather than touching the players.
 - **No DI framework.** `TunePlayerApp` stays the container unless the object
   graph grows past what a reader can hold in mind.
 
@@ -252,6 +325,9 @@ These are load-bearing decisions in the current design:
 | New screen | `ui/screens/`, add to `Screens`, wire in `TunePlayerScreen` `when` |
 | New playback rule | `ui/viewmodel/PlaybackController.kt`, or `playback/` if the service owns it |
 | New persisted field | `data/prefs/*Store`, then mirror into `TunePlayerUiState` |
+| New frequently-changing value (a poll, a timer) | Its own holder like `ui/PlaybackProgress.kt`, not `TunePlayerUiState` |
+| New credential | `CredentialVault`, never a plain prefs key |
+| New song-touching write | `data/db/SongRows.kt`; never upsert `fromTrack` |
 | New query | `data/db/DatabaseDao.kt`; bump the DB version if the schema moves |
 | New YouTube endpoint | `data/youtube/YouTubeMusicRepository.kt`; keep parsing out of UI |
 | New transition style | `playback/smart/TransitionPlanner.kt`, with a unit test |
