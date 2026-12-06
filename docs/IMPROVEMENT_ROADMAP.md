@@ -54,20 +54,9 @@ Ordered as it was implemented, which is also the order of risk removed.
 | Likes lived only in a prefs string set, so a wipe lost them and SQL could not join them | `song.liked` is the authority; the old set is imported once and cleared |
 | The Liked tab and history dropped any track not currently loaded | Both resolve from Room, with memory checked first |
 | `search_history` was written and never read, so a cleared prefs file lost it | Room is the read path; prefs imported once and cleared |
+| Playback was never exercised outside the app; every claim about it was reasoned from the Media3 contract | `PlaybackServiceSmokeTest` connects a real `MediaController` to the real service and plays a generated file |
 
 ## 4. Next
-
-### R-5. A playback smoke test on a real player (S4)
-
-**What.** The instrumentation suite covers Room and the credential vault only. A
-`PlaybackService` start/play/pause test through a `MediaController`, and one
-Compose test walking the back stack, would cover the two remaining untested
-surfaces.
-
-**Why.** Everything in the playback engine is still reasoned from the Media3
-contract, not observed.
-
-**Trigger.** Before a release that changes the crossfade or session code.
 
 ## 5. Later — real, not urgent
 
@@ -139,14 +128,16 @@ how the app used them.
 ```
 Done   Phase 1  security, CI, stats, queue persistence, local errors
        Phase 2  remote queue, progress split, data integrity, credentials, tests
-       Phase 3  schema v3 index, v4 table drop, session fields in the vault
-Next   R-5 (playback smoke test on a real player)
-Later  R-6 (split the rest of the UI state), R-7 (library scanning), R-8 (license)
+       Phase 3  schema v3 index, v4 table drop, session fields, Room as the
+                read path for likes and search, playback smoke test
+Left   R-6 (split the rest of the UI state)   needs profiling evidence first
+       R-7 (library folders, incremental scan)  a feature, on request
+       R-8 (LICENSE)                            the owner's decision
 ```
 
-R-5 is next and is the only item left that would close the "reasoned, not
-observed" gap on playback itself; everything below it is feature work or a
-decision for the repository owner.
+Every finding in the audit that described a defect is closed. What remains is
+either a feature, a decision that belongs to the repository owner, or a change
+that should wait for evidence it is worth doing.
 
 ## 8. How to verify a change here
 
