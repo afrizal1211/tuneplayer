@@ -16,6 +16,19 @@ enum class AppTheme { System, Light, Dark }
 const val SEARCH_HISTORY_LIMIT = 20
 
 /**
+ * The suggestion list after committing [query].
+ *
+ * Newest first, case-insensitive dedupe, capped. Pure so the rule the search
+ * screen relies on is testable without prefs or a database.
+ */
+fun updatedSearchHistory(existing: List<String>, query: String): List<String> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return existing
+    return (listOf(trimmed) + existing.filterNot { it.equals(trimmed, ignoreCase = true) })
+        .take(SEARCH_HISTORY_LIMIT)
+}
+
+/**
  * Player settings backed by SharedPreferences.
  *
  * A single prefs file is enough here; migrate to DataStore if settings grow
@@ -287,13 +300,6 @@ class SettingsStore(context: Context) {
         set(value) {
             prefs.edit().putString(KEY_SEARCH_HISTORY, value.take(SEARCH_HISTORY_LIMIT).joinToString(SEP)).apply()
         }
-
-    /** Newest first, deduped, capped. */
-    fun recordSearch(query: String) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return
-        searchHistory = (listOf(trimmed) + searchHistory.filter { !it.equals(trimmed, ignoreCase = true) })
-    }
 
     fun clearSearchHistory() {
         searchHistory = emptyList()

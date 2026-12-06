@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.TAG
 import com.tuneplayer.app.data.prefs.SEARCH_HISTORY_LIMIT
+import com.tuneplayer.app.data.prefs.updatedSearchHistory
 
 internal fun TunePlayerViewModel.loadLocalMusic() {
     viewModelScope.launch {
@@ -318,11 +319,7 @@ internal fun TunePlayerViewModel.search() {
     if (query.isEmpty()) return
     // The in-memory list updates now so the chip appears without waiting for
     // the write; Room is the authority and is re-read below.
-    uiState = uiState.copy(
-        searchHistory = (listOf(query) + uiState.searchHistory.filterNot {
-            it.equals(query, ignoreCase = true)
-        }).take(SEARCH_HISTORY_LIMIT),
-    )
+    uiState = uiState.copy(searchHistory = updatedSearchHistory(uiState.searchHistory, query))
     recordSearchInDatabase(query)
     runSearch(query, uiState.searchFilter)
 }
