@@ -51,20 +51,23 @@ Ordered as it was implemented, which is also the order of risk removed.
 | The YouTube data-sync id and auth-user index sat in plain settings while the cookie was encrypted | Both in `CredentialVault`, cleared on sign-out |
 | The exported Room schema could only be produced by KSP, so a version bump had no committed JSON | The debug job uploads `app/schemas`, and the artifact is committed with the change |
 | `format` and `lyrics` tables existed with no writer and no reader | Dropped in `MIGRATION_3_4`, schema v4; lyrics stay in `LyricsCache`, which is what the app actually reads |
+| Likes lived only in a prefs string set, so a wipe lost them and SQL could not join them | `song.liked` is the authority; the old set is imported once and cleared |
+| The Liked tab and history dropped any track not currently loaded | Both resolve from Room, with memory checked first |
 
 ## 4. Next
 
-### R-4. Finish or abandon the favourites/search move (S4)
+### R-4. Move search history to Room as the read path (S4)
 
-**What.** Phase 2 mirrored both into Room, so SQL now has the data. The reads
-still come from prefs. Either make Room the read path (`likedSongs()`,
-`recentSearches()` as `Flow`) or accept the mirror as the end state.
+**What.** Likes now read from Room. Search history still reads from
+`SettingsStore.searchHistory` (a separator-joined string) with a Room mirror
+written alongside. The same move applies: `recentSearches()` as `Flow`, prefs
+kept one version as a migration seed.
 
-**Why.** A mirror that nothing reads is a copy that can silently drift; the
-current state is better than before but not finished.
+**Why.** It is the last mirrored-but-not-read pair, and the pattern is now
+established twice.
 
-**Trigger.** A feature that needs to join favourites or history with songs in a
-query — for example "most played among liked".
+**Trigger.** A feature that wants to query history by date or join it with
+songs; otherwise the mirror is harmless.
 
 ### R-5. A playback smoke test on a real player (S4)
 

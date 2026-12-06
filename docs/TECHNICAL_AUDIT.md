@@ -36,7 +36,7 @@ Severity scale:
 | K1 | S4 | `Screens.mainItems` / `overflowItems` unused | **Fixed** |
 | L1 | S3 | `format` and `lyrics` Room tables never written | **Fixed** (v4) |
 | L2 | S3 | DAO methods with no caller | **Fixed** |
-| L3 | S4 | Legacy prefs stores still read alongside Room | Partly fixed |
+| L3 | S4 | Legacy prefs stores still read alongside Room | **Fixed** (likes; history ids remain) |
 | M1 | S2 | No `POST_NOTIFICATIONS` handling meant no lock-screen controls (see F2) | **Fixed** |
 | N1 | S3 | `ThemeController` is a process-global `mutableStateOf` outside Compose | Partly fixed |
 | N2 | S3 | 80-field state in one `mutableStateOf` recomposes broadly | Partly fixed |
@@ -51,6 +51,7 @@ Severity scale:
 | R5 | S3 | `song.liked` and `search_history` written only by the one-shot importer | **Fixed** |
 | R6 | S4 | `playlist_song_map.songId` unindexed behind a cascading foreign key | **Fixed** (schema v3) |
 | R7 | S2 | Sign-out left the encrypted credential on disk and the user signed in | **Fixed** |
+| R8 | S2 | Liked tab and history lost any track not currently loaded | **Fixed** |
 
 ## A. Security and privacy
 
@@ -453,7 +454,26 @@ now documented: `BackupManager` clears each listed preferences file before writi
 it, so the credentials file must stay unlisted. It is encrypted with a key that
 does not exist on the target device, so there is nothing useful to carry anyway.
 
-### V7 — The unindexed cascading foreign key (S4, fixed in phase 3)
+### V7 — The Liked tab and history lost tracks that were not on screen (S2, fixed)
+
+Two read paths filtered whatever happened to be in memory:
+
+- `TunePlayerScreen` built the Liked list as `localTracks + searchResults +
+  downloadedTracks` filtered by `favoriteIds`. A liked YouTube track that was not
+  in the library, a download, or the current search result simply was not there.
+- `refreshHistoryTracks()` resolved the recent-play ids against the same three
+  lists. A real history is mostly YouTube tracks that are not loaded, so most of
+  it was dropped — the same defect fixed for stats and playlists in phase 1,
+  which the earlier audit missed here.
+
+This was invisible while likes lived in preferences only: the set said "liked"
+and the list said "not loaded", with nothing in between. Making Room the
+authority exposed it, because now there was a row to show.
+
+Fixed by resolving both from Room: `favoriteTracks` in the UI state is built
+from `songsByIds(likedSongIds())`, and history resolves memory-first, then Room.
+
+### V8 — The unindexed cascading foreign key (S4, fixed in phase 3)
 
 `playlist_song_map.songId` is a child column of a cascading foreign key with no
 index, so SQLite scans the map for every deleted song. Adding `@ColumnInfo(index
@@ -507,7 +527,7 @@ only way a test reads back a row (`song()`).
 `setLiked()` were kept and given real writers instead, which is why they are no
 longer listed above: see L3 and R-4.
 
-### L3 — Legacy prefs stores are written alongside Room (S4)
+### L3 — Legacy prefs stores are written alongside Room (S4, likes fixed)
 
 `LegacyJsonMigrator` imports `FavoriteStore`, `PlaylistStore`, and
 `PlayStatsStore` into Room once. Playlists then move to Room, but favourites
@@ -672,13 +692,14 @@ BUILD SUCCESSFUL
 
 Phase 2, run [47606103340](https://github.com/afrizal1211/tuneplayer/actions/runs/47606103340): 160 JVM tests, 10 instrumentation tests, R8 green.
 
-Phase 3, run [47624335062](https://github.com/afrizal1211/tuneplayer/actions/runs/47624335062) at `dc5d3b5`:
+Phase 3, run [47626675326](https://github.com/afrizal1211/tuneplayer/actions/runs/47626675326) at `b1937fd`:
 
 ```
 Build Debug APK            success   tests=160 failures=0 errors=0 skipped=0 suites=26
-Instrumentation Tests      success   tests=13 failures=0 errors=0 skipped=0 classes=3
+Instrumentation Tests      success   tests=17 failures=0 errors=0 skipped=0 classes=4
   ran: com.tuneplayer.app.data.db.MigrationTest            (v1->v2, v2->v3, v3->v4)
   ran: com.tuneplayer.app.data.db.SongMetadataPreservationTest
+  ran: com.tuneplayer.app.data.db.FavoritesInRoomTest      (4 cases)
   ran: com.tuneplayer.app.data.prefs.CredentialVaultTest   (6 cases)
 Build Pre-Release APK      success   (minifyReleaseWithR8, lintVitalRelease)
 ```
