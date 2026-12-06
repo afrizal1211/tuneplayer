@@ -476,15 +476,15 @@ Both are declared, migrated, and exported in the schema
 (`app/schemas/…/2.json`). Phase 2 removed their DAO accessors (`upsertFormat`,
 `format`, `upsertLyrics`, `lyrics`, `clearLyrics`) because none had a caller and
 the cleared accessors made the situation look supported. The tables themselves
-remain until a schema v3 migration can drop them together with the lyrics
-storage decision (R-3).
+remain until a schema v4 migration can drop them together with the lyrics
+storage decision (R-3); v3 is spent on the foreign-key index.
 
 The lyrics feature works, just not through Room: `LyricsCache` keeps text in
 `tuneplayer_lyrics_cache`. So the app carries two storage designs for one
 feature, and the schema grows for a table nothing fills.
 
-Not fixed here because removing a table needs a schema v3 migration and a
-decision: either finish the Room path (better queries, one cache) or drop both
+Not fixed here because removing a table needs a schema migration (v4, since v3
+is taken) and a decision: either finish the Room path (better queries, one cache) or drop both
 tables. Deleting the entity without a migration would be a runtime crash for
 existing installs.
 

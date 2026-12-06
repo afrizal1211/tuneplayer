@@ -57,7 +57,7 @@ Ordered as it was implemented, which is also the order of risk removed.
 
 **What.** Decide between Room (`lyrics` table) and SharedPreferences
 (`LyricsCache`, which is live). Delete the loser, including the table if that is
-the answer — needs schema v3, so it pairs with R-2.
+the answer. That is a schema v4 migration now that v3 is spent on the index.
 
 **Why.** The DAO no longer exposes lyrics, so the table now has no access path at
 all. Two designs for one feature means the next contributor picks whichever file
