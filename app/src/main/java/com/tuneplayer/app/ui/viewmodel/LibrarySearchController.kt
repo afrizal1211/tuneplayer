@@ -49,10 +49,15 @@ internal fun TunePlayerViewModel.loadLocalMusic() {
 internal fun TunePlayerViewModel.refreshHistoryTracks() {
     val ids = favoriteStore.history
     if (ids.isEmpty()) {
+        historyJob?.cancel()
         uiState = uiState.copy(historyTracks = emptyList())
         return
     }
-    viewModelScope.launch {
+    // Cancelled and replaced on every call: the download-state flow calls this
+    // on each progress tick, and a write-heavy history refresh must not queue
+    // one database query per tick.
+    historyJob?.cancel()
+    historyJob = viewModelScope.launch {
         val known = (uiState.localTracks + uiState.searchResults + uiState.downloadedTracks)
             .associateBy { it.id }
         val missing = ids.filter { it !in known }
@@ -66,7 +71,11 @@ internal fun TunePlayerViewModel.refreshHistoryTracks() {
         }
         // Ids that still resolve nowhere are dropped rather than shown as broken
         // rows; a deleted file has no row and no track.
-        uiState = uiState.copy(historyTracks = ids.mapNotNull { known[it] ?: stored[it] })
+        // Re-check the ids: a newer request may have replaced this job's list
+        // while the query was in flight, and the cancellation is not instant.
+        if (ids == favoriteStore.history) {
+            uiState = uiState.copy(historyTracks = ids.mapNotNull { known[it] ?: stored[it] })
+        }
     }
 }
 

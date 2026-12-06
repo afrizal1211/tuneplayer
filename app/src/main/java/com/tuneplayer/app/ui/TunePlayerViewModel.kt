@@ -198,6 +198,8 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
     internal val categoryCache = LinkedHashMap<String, List<com.tuneplayer.app.data.youtube.YouTubeHomeShelf>>()
     internal var positionPollJob: kotlinx.coroutines.Job? = null
     internal var lyricsJob: Job? = null
+    /** Coalesces history refresh requests; see refreshHistoryTracks(). */
+    internal var historyJob: Job? = null
     internal var lyricsTrackId: String? = null
     internal var localLoadCompleted = false
     internal var knownDownloadErrors: Set<String> = emptySet()
