@@ -417,10 +417,10 @@ Phase 2 encrypts both with a key generated inside the Android Keystore
 `enc:v1:<iv>:<ciphertext>` in `tuneplayer_credentials.xml`. The key is
 non-exportable, so the ciphertext is useless off-device.
 
-Both storage forms are marked. The fallback originally stored the raw value, so a
-cookie beginning with `v1` would have been parsed as ciphertext, failed to
-decrypt, and read back as null — a silent logout on exactly the branch that
-exists to prevent one. `CredentialVaultTest` covers the Keystore round-trip, the
+Both storage forms are marked. The fallback originally stored the raw value, so
+a cookie beginning with the encryption marker would have been parsed as
+ciphertext, failed to decrypt, and read back as null — a silent logout on exactly
+the branch that exists to prevent one. `CredentialVaultTest` covers the Keystore round-trip, the
 absence of the secret in the stored string, the marked fallback, and the
 unmarked value written by earlier versions.
 
