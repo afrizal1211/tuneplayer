@@ -37,9 +37,14 @@ internal class CredentialVault(context: Context) {
     /** Reads [key], decrypting when the stored value is marked as encrypted. */
     fun read(key: String): String? {
         val stored = prefs.getString(key, null) ?: return null
+        // Both forms are marked, so a fallback value that happens to start with
+        // the encryption prefix is never mistaken for ciphertext.
+        if (stored.startsWith(PLAINTEXT_PREFIX)) {
+            return stored.removePrefix(PLAINTEXT_PREFIX).takeIf { it.isNotBlank() }
+        }
         if (!stored.startsWith(ENCRYPTED_PREFIX)) return stored.takeIf { it.isNotBlank() }
-        val (iv, ciphertext) = split(stored.removePrefix(ENCRYPTED_PREFIX)) ?: return null
-        return runCatching { decrypt(iv, ciphertext) }
+        val parts = split(stored.removePrefix(ENCRYPTED_PREFIX)) ?: return null
+        return runCatching { decrypt(parts.first, parts.second) }
             .onFailure { LogCatcher.w(TAG, "credential decrypt failed for $key", it) }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
@@ -52,7 +57,7 @@ internal class CredentialVault(context: Context) {
         }
         val encoded = runCatching { ENCRYPTED_PREFIX + encrypt(value) }
             .onFailure { LogCatcher.w(TAG, "credential encrypt failed for $key", it) }
-            .getOrElse { value }
+            .getOrElse { PLAINTEXT_PREFIX + value }
         prefs.edit().putString(key, encoded).apply()
     }
 
@@ -107,6 +112,7 @@ internal class CredentialVault(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TAG_BITS = 128
         const val SEPARATOR = ":"
-        const val ENCRYPTED_PREFIX = "v1"
+        const val ENCRYPTED_PREFIX = "enc:v1:"
+        const val PLAINTEXT_PREFIX = "plain:"
     }
 }
