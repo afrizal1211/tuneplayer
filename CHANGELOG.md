@@ -6,8 +6,8 @@ is `versionName` in `app/build.gradle.kts`.
 ## [Unreleased] — audit pass on 1.0.14
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 4 instrumentation tests,
-all green, plus a successful R8 release build. Exact runs are cited in
+change set, CI reports 160 JVM tests in 26 suites and 10 instrumentation tests in
+3 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
 ### Security
@@ -160,6 +160,11 @@ introduced one data-loss bug of its own.
 
 ### Fixed
 
+- **Signing out left the user signed in.** `clearYouTubeSession()` and
+  `clearDiscordToken()` removed the preference keys, but the credentials had
+  moved to `CredentialVault` — a separate file — and the getter reads the vault
+  first. The encrypted copy therefore survived a sign-out and the next launch
+  still had a session. Both now remove the vault entry.
 - **A YouTube queue reached the player as a single track.** `pushQueueToPlayer`
   skipped every entry without a cached stream URI and then gave the player a
   start index computed against the filtered list. A search-result queue, a saved
@@ -208,6 +213,9 @@ introduced one data-loss bug of its own.
 - Unit tests for `PlaybackProgress` and `ThemeState`, and three more cases in
   `QueueOrderMergeTest` covering subsequence detection, shuffled precedence, and
   next-unresolved lookup.
+- `CredentialVaultTest` on the emulator: the Keystore round-trip, the absence of
+  the secret in the stored string, the marked fallback, the legacy unmarked read,
+  and the sign-out path.
 - A CI step that prints parsed instrumentation totals, because a JUnit report
   with an empty suite name looks the same as a suite that never ran.
 

@@ -148,10 +148,12 @@ planner, queue-restore rules and order merging, lyrics parsing and focus, EQ
 presets, artwork palette maths, Discord presence policy, the legacy migrator,
 and the two new state holders.
 
-Instrumentation (`app/src/androidTest`, run on an API 34 emulator in CI):
-`MigrationTest` verifies v1→v2 keeps user columns and creates the event index;
-`SongMetadataPreservationTest` verifies the insert/refresh split does not reset
-`playTime` or `liked`.
+Instrumentation (`app/src/androidTest`, run on an API 34 emulator in CI; 10 tests
+across 3 classes): `MigrationTest` verifies v1→v2 keeps user columns and creates
+the event index; `SongMetadataPreservationTest` verifies the insert/refresh split
+does not reset `playTime` or `liked`; `CredentialVaultTest` covers the Keystore
+round-trip, the marked plaintext fallback, the legacy unmarked read, and the
+sign-out path.
 
 Still absent: a Compose UI test, a back-stack test, and any test that touches a
 real `ExoPlayer`. The playback engine remains verified by hand.

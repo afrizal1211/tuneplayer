@@ -50,6 +50,7 @@ Severity scale:
 | R4 | S3 | Position poll copied the whole state 4×/second | **Fixed** |
 | R5 | S3 | `song.liked` and `search_history` written only by the one-shot importer | **Fixed** |
 | R6 | S4 | `playlist_song_map.songId` unindexed behind a cascading foreign key | Open (R-2) |
+| R7 | S2 | Sign-out left the encrypted credential on disk and the user signed in | **Fixed** |
 
 ## A. Security and privacy
 
@@ -433,7 +434,25 @@ Still open (R-1): the YouTube data-sync id and auth-user index remain in the
 settings file. They are not usable without the cookie, so they are a smaller
 class of secret than the two that were moved.
 
-### V6 — A schema warning correctly left alone (S4, open)
+### V6 — Sign-out did not delete the encrypted credential (S2, fixed)
+
+Introducing `CredentialVault` in this same change set made two existing methods
+wrong. `clearYouTubeSession()` and `clearDiscordToken()` remove the preference
+keys, which was complete when the values lived there. The vault is a different
+file, and the getter reads the vault first, so the encrypted copy survived and
+the next launch still had a session. Signing out did not sign out, and the
+credential stayed on disk.
+
+Both now remove the vault entry. `CredentialVaultTest.signingOutClearsTheEncryptedCopy`
+pins it, which is the kind of check that would have caught this before a device
+did.
+
+The same class of leak appears in the backup importer, where it is harmless and
+now documented: `BackupManager` clears each listed preferences file before writing
+it, so the credentials file must stay unlisted. It is encrypted with a key that
+does not exist on the target device, so there is nothing useful to carry anyway.
+
+### V7 — A schema warning correctly left alone (S4, open)
 
 `playlist_song_map.songId` is a child column of a cascading foreign key with no
 index, so SQLite scans the map for every deleted song. Adding `@ColumnInfo(index
@@ -641,15 +660,21 @@ QueueOrderMergeTest ran: True
 BUILD SUCCESSFUL
 ```
 
-Phase 2, run [47573642438](https://github.com/afrizal1211/tuneplayer/actions/runs/47573642438):
+Phase 2, final head `a3d9dc4`, run [47606103340](https://github.com/afrizal1211/tuneplayer/actions/runs/47606103340):
 
 ```
-Build Debug APK            success
-Instrumentation Tests      success
-  ./gradlew :app:connectedDebugAndroidTest
-  tests=4 failures=0 errors=0 skipped=0 suites=1   (API 34 emulator)
-Build Pre-Release APK      success
+Build Debug APK            success   tests=160 failures=0 errors=0 skipped=0 suites=26
+Instrumentation Tests      success   tests=10 failures=0 errors=0 skipped=0 classes=3
+  ran: com.tuneplayer.app.data.db.MigrationTest
+  ran: com.tuneplayer.app.data.db.SongMetadataPreservationTest
+  ran: com.tuneplayer.app.data.prefs.CredentialVaultTest
+Build Pre-Release APK      success   (minifyReleaseWithR8, lintVitalRelease)
 ```
+
+An earlier phase 2 run failed and is worth recording: the first instrumentation
+job reported 4 tests in 1 suite because the report script counted the combined
+`<testsuites>` root, which also hid which classes ran. Both are fixed in the
+script.
 
 The pre-release job is the only path that runs R8, so it is also reachable
 through `workflow_dispatch`; otherwise a minification regression stays invisible

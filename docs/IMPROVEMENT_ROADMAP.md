@@ -39,6 +39,7 @@ Ordered as it was implemented, which is also the order of risk removed.
 | No Android-runtime tests; the Room migration and insert paths were only reasoned about | `androidTest` with a v1→v2 migration test and a metadata-preservation test, run on an emulator in CI |
 | Every play and every playlist add reset `playTime`, `liked`, `inLibrary`, and `dateAdded` (plain upsert of `fromTrack`) | `insertSongIfAbsent` then `refreshSongMetadata`, which touches descriptive columns only |
 | YouTube cookie and Discord token were plaintext in prefs | Encrypted with a Keystore-held AES key in `tuneplayer_credentials.xml`; plaintext copy deleted on first write; both storage forms marked so a fallback value cannot be read as ciphertext |
+| Signing out removed the prefs key only, leaving the encrypted credential readable | `clearYouTubeSession` and `clearDiscordToken` remove the vault entry too |
 | `song.liked`, `search_history`, `format`, and `lyrics` were written only by the one-shot legacy importer | Favourites and search history have live writers; the dead tables were dropped from the DAO |
 | `ThemeController` held four independent flags, so an accent change invalidated every theme reader and was briefly visible with the old dark flag | One immutable `ThemeState`; a change is a single assignment |
 
