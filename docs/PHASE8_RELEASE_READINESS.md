@@ -132,8 +132,9 @@ No UI was redesigned in this phase.
 
 - Recommend `versionName = 1.0.17`. The next tag would be `v1.0.17`.
 - `versionCode` comes from `git rev-list --count HEAD`. `v1.0.16` had `143`;
-  `main` (`207d15a`) has `147`; a version-bump commit makes `148`. Only CI with
-  `fetch-depth: 0` reports this correctly.
+  `main` (`207d15a`) has `147`. The release-prep head (`af775b5`) has `151`, and
+  its prerelease APK verifies as `versionCode=151 versionName=1.0.17`. Only CI
+  with `fetch-depth: 0` reports this correctly.
 - Signing: four `TUNEPLAYER_*` secrets exist. Both current `main` prerelease APK
   and published v1.0.16/v1.0.15 APKs verify with the same signer
   (`CN=Afrizal, OU=Dev, O=TunePlayer`, SHA-256
@@ -167,6 +168,7 @@ items.
 | 47749688106 / 47749770644 | `283a5a8` | instrumentation failed to compile: `onCleared()` is protected on `AndroidViewModel` |
 | 47751301704 | `96c78c2` | debug `tests=160 failures=0 errors=0 skipped=0 suites=26`; instrumentation `tests=21 failures=0 errors=0 skipped=0 classes=6` |
 | 47751333805 | `96c78c2` | same debug and instrumentation results; pre-release `assembleRelease` success through R8; release job skipped because no tag was pushed |
+| 47752811884 / 47752841042 | `af775b5` | debug and instrumentation green, instrumentation `tests=21 failures=0 errors=0 skipped=0 classes=6`; pre-release R8 success; APK `versionCode=151 versionName=1.0.17` |
 
 The compile failure is recorded because it is the reason the fix exists. No
 plugin-resolution retry occurred in any of these runs.
