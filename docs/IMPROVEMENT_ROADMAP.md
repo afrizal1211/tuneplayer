@@ -56,9 +56,22 @@ Ordered as it was implemented, which is also the order of risk removed.
 | `search_history` was written and never read, so a cleared prefs file lost it | Room is the read path; prefs imported once and cleared |
 | Playback was never exercised outside the app; every claim about it was reasoned from the Media3 contract | `PlaybackServiceSmokeTest` connects a real `MediaController` to the real service and plays a generated file |
 
-## 4. Next
+## 4. Phase 4 — completed
 
-## 5. Later — real, not urgent
+| Was | Now |
+| --- | --- |
+| Phase 7 lyrics and mini-player redesigns existed on unmerged branches with no CI | PRs #6 and #7 merged into `main` at `207d15a` after a combined green CI run |
+| No release-readiness record for the eight playback integration areas | `docs/PHASE8_RELEASE_READINESS.md` records source, expected behaviour, test procedure, regression risk, and whether automation is practical |
+| Changelog had no entry for v1.0.16 or the Phase 7 changes, and listed Phase 3.4 before 3.3 | Changelog ordered, pending 1.0.17 section added |
+| Release signing and version behaviour were assumed from earlier notes | Secrets present; current and published APKs verify with the same signer; `versionCode` from commit count confirmed |
+
+No physical-device check was possible. Crossfade audio, focus loss, Bluetooth
+transport, lock-screen notification controls, keystore invalidation, process-death
+queue restore, and live stream expiry remain unverified on hardware.
+
+## 5. Next
+
+## 6. Later — real, not urgent
 
 ### R-6. Split the remaining UI state (S3)
 
@@ -87,7 +100,7 @@ The repository is public with no license, which means all-rights-reserved by
 default even though the code is readable. Choosing a license is the owner's
 decision.
 
-## 6. Won't do
+## 7. Won't do
 
 ### W-1. Replace the hand-rolled navigation with Navigation-Compose
 
@@ -123,7 +136,7 @@ Media3, Room, Ktor, Coil, and Compose are all doing exactly what the app needs.
 The audit found no case where a library was the problem; the problems were in
 how the app used them.
 
-## 7. Sequencing
+## 8. Sequencing
 
 ```
 Done   Phase 1  security, CI, stats, queue persistence, local errors
@@ -139,7 +152,7 @@ Every finding in the audit that described a defect is closed. What remains is
 either a feature, a decision that belongs to the repository owner, or a change
 that should wait for evidence it is worth doing.
 
-## 8. How to verify a change here
+## 9. How to verify a change here
 
 Builds run in GitHub Actions, not on a developer machine:
 

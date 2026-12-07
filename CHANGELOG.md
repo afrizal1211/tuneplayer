@@ -3,11 +3,30 @@
 All notable changes to this project. Format follows Keep a Changelog; versioning
 is `versionName` in `app/build.gradle.kts`.
 
-## [Unreleased] — audit pass on 1.0.14
+## [Unreleased] — 1.0.17 release preparation
+
+### Pending 1.0.17 — changes since v1.0.16
+
+- **Full-screen lyrics view merged.** PR #6 replaces the lyrics bottom sheet
+  with a full-screen screen (`ui/screens/LyricsScreen.kt`), adds a blurred
+  artwork backdrop and scrim, adds `SyncedLyrics` a `modifier` parameter for the
+  weighted content area, and adds `action_back`, `action_next`, and
+  `action_previous` to both English and Japanese resources.
+- **Mini-player artwork backdrop merged.** PR #7 adds a 256px blurred artwork
+  image with a horizontal gradient scrim behind the mini player.
+- Both PRs were merged into `main` only after a combined CI run passed. They are
+  on `main` at `207d15a` and are **not** in the published v1.0.16 APK.
+- Phase 8 added `docs/PHASE8_RELEASE_READINESS.md`: repository validation, the
+  eight-item device validation matrix, the static Phase 7 visual review, and
+  the release/signing checks. No device observation is claimed in it.
+- Two emulator tests close the first two gaps in that matrix: crossfade session
+  handoff advances to the next item, and a saved remote queue resolves from
+  Room in the saved order. Instrumentation is now 21 tests across 6 classes.
+  They do not assert audible quality or a real process death.
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 19 instrumentation tests in
-5 classes, all green, plus a successful R8 release build. Exact runs are cited in
+change set, CI reports 160 JVM tests in 26 suites and 21 instrumentation tests in
+6 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
 ### Security
@@ -272,39 +291,12 @@ session fields were the last plaintext pieces of the YouTube session.
   to be committed before the test can open it — the first run of the v3 test
   failed with `Missing file: .../3.json` for exactly that reason.
 
-## Phase 3.4 — CI retries plugin resolution, and only that
+## Phase 3.1 — drop the unused tables
 
-### CI
-
-- **`gradle-retry.sh` wraps every Gradle step.** Four runs on this branch failed
-  at configuration with `UnknownPluginException` for the Compose compiler
-  plugin, before any compilation, and passed on rerun of the same commit. The
-  script retries up to three times and only when that exception appears; a
-  compile error or a failing test exits on the first attempt, so real
-  flakiness is not retried away.
-- **Retries refresh dependencies.** The first version of the wrapper retried
-  plainly, and one run failed all three attempts — the first in 19s, the next
-  two in 3s, too fast to have reached the network. Gradle had cached the failed
-  plugin lookup, so the retries answered from that cache. Retries now pass
-  `--refresh-dependencies`; the first attempt does not, so normal builds keep the
-  cache.
-
-## Phase 3.3 — the playback engine gets an end-to-end check
-
-### Added
-
-- **`PlaybackServiceSmokeTest`.** Starts the real `PlaybackService`, connects a
-  real `MediaController`, and plays a WAV generated in the test. Asserts the
-  player reports playing, then paused, and that a two-item queue advances on
-  `seekToNextMediaItem`. Every previous claim about the service was reasoned from
-  the Media3 contract; this is the first that is observed.
-- Instrumentation is now 19 tests across 5 classes.
-
-### Not covered, still reasoned
-
-The crossfade handoff (two decoders and real timing), audio focus loss taken by
-another app, Bluetooth transport, and the notification's buttons. These need a
-real audio route.
+- Schema v4 removes `format` and `lyrics`. Users upgrading from 1.0.14 run three
+  migrations in sequence (1→2, 2→3, 3→4); none rewrites song, playlist, or play
+  history, and the migration test seeds rows in both dropped tables so the drop
+  is proven safe with data present.
 
 ## Phase 3.2 — likes and history read from Room
 
@@ -327,12 +319,39 @@ real audio route.
 - `FavoritesInRoomTest` (4 cases): the read path, unlike, liking without
   resetting `playTime`, and the placeholder import for an id with no metadata.
 
-## Phase 3.1 — drop the unused tables
+## Phase 3.3 — the playback engine gets an end-to-end check
 
-- Schema v4 removes `format` and `lyrics`. Users upgrading from 1.0.14 run three
-  migrations in sequence (1→2, 2→3, 3→4); none rewrites song, playlist, or play
-  history, and the migration test seeds rows in both dropped tables so the drop
-  is proven safe with data present.
+### Added
+
+- **`PlaybackServiceSmokeTest`.** Starts the real `PlaybackService`, connects a
+  real `MediaController`, and plays a WAV generated in the test. Asserts the
+  player reports playing, then paused, and that a two-item queue advances on
+  `seekToNextMediaItem`. Every previous claim about the service was reasoned from
+  the Media3 contract; this is the first that is observed.
+- Instrumentation is now 19 tests across 5 classes.
+
+### Not covered, still reasoned
+
+The crossfade handoff (two decoders and real timing), audio focus loss taken by
+another app, Bluetooth transport, and the notification's buttons. These need a
+real audio route.
+
+## Phase 3.4 — CI retries plugin resolution, and only that
+
+### CI
+
+- **`gradle-retry.sh` wraps every Gradle step.** Four runs on this branch failed
+  at configuration with `UnknownPluginException` for the Compose compiler
+  plugin, before any compilation, and passed on rerun of the same commit. The
+  script retries up to three times and only when that exception appears; a
+  compile error or a failing test exits on the first attempt, so real
+  flakiness is not retried away.
+- **Retries refresh dependencies.** The first version of the wrapper retried
+  plainly, and one run failed all three attempts — the first in 19s, the next
+  two in 3s, too fast to have reached the network. Gradle had cached the failed
+  plugin lookup, so the retries answered from that cache. Retries now pass
+  `--refresh-dependencies`; the first attempt does not, so normal builds keep the
+  cache.
 
 ## [1.0.14] — previous
 
