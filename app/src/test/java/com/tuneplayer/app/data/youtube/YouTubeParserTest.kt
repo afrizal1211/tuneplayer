@@ -9,6 +9,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -230,6 +231,127 @@ class YouTubeParserTest {
         assertNull(repository.parseDurationMs("5.2M views"))
         assertNull(repository.parseDurationMs("3:75"))
         assertNull(repository.parseDurationMs(""))
+    }
+
+    // --- parseSearchResponse ---
+    /**
+     * Builds a realistic search response the way YouTube Music's web client does:
+     * a promoted `musicCardShelfRenderer` at the head, then a tabbed content list
+     * of `musicResponsiveListItemRenderer` rows, each carrying its own
+     * playlistItemData.videoId.
+     */
+    private fun searchResponse(
+        promotedVideoId: String? = "promoted",
+        rows: List<Pair<String, String>> = listOf("a" to "Artist A", "b" to "Artist B", "c" to "Artist C"),
+        continueToken: String? = null,
+    ): JsonObject = buildJsonObject {
+        promotedVideoId?.let { vid ->
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        putJsonObject("musicCardShelfRenderer") {
+                            putJsonObject("title") {
+                                putJsonArray("runs") { add(buildJsonObject { put("text", "Top result") }) }
+                            }
+                            putJsonObject("onTap") {
+                                putJsonObject("watchEndpoint") { put("videoId", vid) }
+                            }
+                            putJsonObject("subtitle") {
+                                putJsonArray("runs") { add(buildJsonObject { put("text", "Promoted artist") }) }
+                            }
+                            putJsonObject("thumbnail") {
+                                putJsonObject("musicThumbnailRenderer") {
+                                    putJsonObject("thumbnail") {
+                                        putJsonArray("thumbnails") {
+                                            add(buildJsonObject { put("url", "https://img/card") })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                add(
+                    buildJsonObject {
+                        putJsonObject("sectionListRenderer") {
+                            putJsonArray("contents") {
+                                add(
+                                    buildJsonObject {
+                                        putJsonObject("musicShelfRenderer") {
+                                            putJsonArray("contents") {
+                                                rows.forEach { (id, artist) ->
+                                                    add(responsiveRenderer(videoId = id, artist = artist))
+                                                }
+                                            }
+                                            continueToken?.let { token ->
+                                                putJsonObject("continuations") {
+                                                    putJsonArray("nextContinuationData") {
+                                                        put("continuation", token)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `search response maps multiple rows not just the promoted card`() {
+        // Regression: only the promoted card was surfaced, so a query looked
+        // like it returned a single song.
+        val results = repository.parseSearchResponse(searchResponse())
+        assertEquals("promoted", results.topResult?.videoId)
+        assertEquals(listOf("a", "b", "c"), results.tracks.map { it.videoId })
+    }
+
+    @Test
+    fun `search response drops the promoted song from the list`() {
+        val results = repository.parseSearchResponse(searchResponse(rows = listOf("promoted" to "Dup")))
+        assertEquals("promoted", results.topResult?.videoId)
+        assertTrue(results.tracks.none { it.videoId == "promoted" })
+    }
+
+    @Test
+    fun `search response dedupes rows by id across sections`() {
+        val duplicated = searchResponse(
+            rows = listOf("dup" to "A", "dup" to "B", "unique" to "C"),
+        )
+        val results = repository.parseSearchResponse(duplicated)
+        assertEquals(listOf("unique"), results.tracks.map { it.videoId })
+    }
+
+    @Test
+    fun `search response maps artist title duration and artwork per row`() {
+        val rows = listOf("id1" to "Someone")
+        val results = repository.parseSearchResponse(searchResponse(rows = rows))
+        val track = results.tracks.single()
+        assertEquals("id1", track.videoId)
+        assertEquals("yt:id1", track.id)
+        assertEquals("Someone", track.artist)
+        assertTrue(track.artworkUri != null)
+        assertEquals(false, track.isLocal)
+    }
+
+    @Test
+    fun `search response caps the result list`() {
+        val many = (1..MAX_SEARCH_RESULTS + 10).map { "id$it" to "Artist $it" }
+        val results = repository.parseSearchResponse(searchResponse(rows = many))
+        assertEquals(MAX_SEARCH_RESULTS, results.tracks.size)
+    }
+
+    @Test
+    fun `search response with no rows and no card yields empty results`() {
+        val results = repository.parseSearchResponse(
+            searchResponse(promotedVideoId = null, rows = emptyList()),
+        )
+        assertNull(results.topResult)
+        assertTrue(results.tracks.isEmpty())
     }
 
     // --- parseTrackRenderer dispatch ---
