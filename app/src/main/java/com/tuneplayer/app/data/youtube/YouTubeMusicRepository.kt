@@ -110,6 +110,8 @@ class YouTubeMusicRepository {
 
         /** Home feed TTL cache: refreshed every 30 minutes. */
         private const val HOME_CACHE_TTL_MS = 30 * 60_000L
+        /** Hard ceiling on parsed rows from one search response. */
+        internal const val MAX_SEARCH_RESULTS = 30
     }
 
     private val json = Json {
@@ -188,13 +190,30 @@ class YouTubeMusicRepository {
     suspend fun search(
         query: String,
         filter: YouTubeSearchFilter = YouTubeSearchFilter.ALL,
-    ): YouTubeSearchResults {
-        val response = innerTube.search(
-            client = YouTubeClient.WEB_REMIX,
-            query = query,
-            params = filter.params,
-        ).body<JsonObject>()
+    ): YouTubeSearchResults =
+        parseSearchResponse(
+            innerTube.search(
+                client = YouTubeClient.WEB_REMIX,
+                query = query,
+                params = filter.params,
+            ).body<JsonObject>(),
+        )
 
+    /**
+     * Parses a YouTube Music search response into a promoted top result plus the
+     * result list.
+     *
+     * A song card's own `watchEndpoint` identifies it, so the card itself is the
+     * top result. An artist card only carries a browse endpoint; its first nested
+     * row is the promoted song, and the card title is the credit that row omits.
+     * Album and playlist cards have no playable top result.
+     *
+     * The promoted song is removed from the normal list so it is not shown twice.
+     * Every row is deduplicated by id and capped at [MAX_SEARCH_RESULTS].
+     *
+     * This is pure so a realistic response shape can be tested without network.
+     */
+    internal fun parseSearchResponse(response: JsonObject): YouTubeSearchResults {
         val cards = mutableListOf<JsonObject>()
         collectNamedRenderers(response, "musicCardShelfRenderer", cards)
         val topResult = cards.firstOrNull()?.let(::parseCardTopResult)
@@ -219,7 +238,7 @@ class YouTubeMusicRepository {
                 .map { track -> cardCredits[track.id]?.let { track.copy(artist = it) } ?: track }
                 .filterNot { it.id == topResult?.id }
                 .distinctBy { it.id }
-                .take(30),
+                .take(MAX_SEARCH_RESULTS),
         )
     }
 

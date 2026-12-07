@@ -9,6 +9,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -230,6 +231,87 @@ class YouTubeParserTest {
         assertNull(repository.parseDurationMs("5.2M views"))
         assertNull(repository.parseDurationMs("3:75"))
         assertNull(repository.parseDurationMs(""))
+    }
+
+    // --- parseSearchResponse ---
+    /**
+     * Builds a realistic search response the way YouTube Music's web client does:
+     * a promoted `musicCardShelfRenderer` at the head, then a tabbed content list
+     * of `musicResponsiveListItemRenderer` rows, each carrying its own
+     * playlistItemData.videoId.
+     */
+    private fun searchResponse(
+        promotedVideoId: String? = "promoted",
+        rows: List<Pair<String, String>> = listOf("a" to "Artist A", "b" to "Artist B", "c" to "Artist C"),
+        continueToken: String? = null,
+    ): JsonObject = buildJsonObject {
+        promotedVideoId?.let { vid ->
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        putJsonObject("musicCardShelfRenderer") {
+                            putJsonObject("title") {
+                                putJsonArray("runs") { add(buildJsonObject { put("text", "Top result") }) }
+                            }
+                            putJsonObject("onTap") {
+                                putJsonObject("watchEndpoint") { put("videoId", vid) }
+                            }
+                            putJsonObject("subtitle") {
+                                putJsonArray("runs") { add(buildJsonObject { put("text", "Promoted artist") }) }
+                            }
+                            putJsonObject("thumbnail") {
+                                putJsonObject("musicThumbnailRenderer") {
+                                    putJsonObject("thumbnail") {
+                                        putJsonArray("thumbnails") {
+                                            add(buildJsonObject { put("url", "https://img/card") })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                add(
+                    buildJsonObject {
+                        putJsonObject("sectionListRenderer") {
+                            putJsonArray("contents") {
+                                add(
+                                    buildJsonObject {
+                                        putJsonObject("musicShelfRenderer") {
+                                            putJsonArray("contents") {
+                                                rows.forEach { (id, artist) ->
+                                                    add(responsiveRenderer(videoId = id, artist = artist))
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+
+    @Test
+    fun `search response drops the promoted song from the list`() {
+        val results = repository.parseSearchResponse(searchResponse(rows = listOf("promoted" to "Dup")))
+        assertEquals("promoted", results.topResult?.videoId)
+        assertTrue(results.tracks.none { it.videoId == "promoted" })
+    }
+
+
+
+
+    @Test
+    fun `search response with no rows and no card yields empty results`() {
+        val results = repository.parseSearchResponse(
+            searchResponse(promotedVideoId = null, rows = emptyList()),
+        )
+        assertNull(results.topResult)
+        assertTrue(results.tracks.isEmpty())
     }
 
     // --- parseTrackRenderer dispatch ---
