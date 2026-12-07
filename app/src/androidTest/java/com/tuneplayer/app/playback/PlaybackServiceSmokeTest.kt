@@ -10,6 +10,7 @@ import androidx.media3.session.SessionToken
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tuneplayer.app.TunePlayerApp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -100,6 +101,44 @@ class PlaybackServiceSmokeTest {
         // behaviour and does not involve the ViewModel.
         onMain { mediaController.seekToNextMediaItem() }
         await("advanced to the second item") { currentMediaId == "smoke-2" }
+    }
+
+    @Test
+    fun crossfadeEnabledStillAdvancesQueue() {
+        val settings = (context.applicationContext as TunePlayerApp).settingsStore
+        val trackFile = File(context.cacheDir, "smoke-crossfade.wav").apply {
+            writeSilentWav(this, seconds = 3)
+        }
+        onMain {
+            settings.crossfadeEnabled = true
+            settings.crossfadeDurationSeconds = 1f
+            settings.automixEnabled = false
+        }
+        try {
+            val mediaController = connect()
+            onMain {
+                mediaController.setMediaItems(
+                    listOf(itemFor(trackFile, "crossfade-1"), itemFor(trackFile, "crossfade-2")),
+                    0,
+                    0L,
+                )
+                mediaController.prepare()
+                mediaController.play()
+            }
+
+            // This asserts the session-level handoff only. It does not claim
+            // anything about audible blend quality or the secondary decoder.
+            await("crossfade advanced to the second item", timeoutMs = 20_000) {
+                currentMediaId == "crossfade-2"
+            }
+            assertEquals("crossfade-2", currentMediaId)
+        } finally {
+            onMain {
+                settings.crossfadeEnabled = false
+                settings.crossfadeDurationSeconds = 5f
+            }
+            trackFile.delete()
+        }
     }
 
     /** Runs [block] on the main thread, rethrowing whatever it threw. */
