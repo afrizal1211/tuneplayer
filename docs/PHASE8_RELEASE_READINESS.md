@@ -66,9 +66,20 @@ No physical-device observation was made for any row.
 | 7 | Remote stream re-resolution | `playback/PlaybackErrorHandler.kt`; `data/youtube/YouTubeMusicRepository.kt` (`resolveAudio`, `probeStream`); `StreamHeaderDataSource.kt` | On 403 the current item is re-resolved once in place at the same position; after 2 failures it skips | Play a queued YouTube track, wait for URL expiry mid-track | Playback continues on the same track at the same position | Queue stalls; headers lost so re-resolved URL gets 403; duplicate media items | Needs live network and a real YouTube session; physical device or network-backed emulator |
 | 8 | Service lifecycle / cleanup | `PlaybackService.onCreate`, `onDestroy`, `cancelCrossfade`, `releaseSecondaryPlayer`, `scope.cancel`, `AudioEffects.release` | On destroy: listeners unregistered, jobs cancelled, both players released, media session released | Start service, play, remove/swap UI and observe process; repeat several times | No audio after destroy; no leaked player or effects; no crash on re-create | Secondary player leak; coroutine continues after destroy; stale effect chain | Partly automated by the playback smoke test (controller release); full service teardown needs an emulator lifecycle test |
 
-Practical automated additions, if wanted later: an emulator test for item 1 that
-asserts the session item transition and secondary-player release; an emulator
-`am kill` test for item 6. Both avoid claiming audible quality.
+Two of these were implemented on the release-prep branch:
+
+- `PlaybackServiceSmokeTest.crossfadeEnabledStillAdvancesQueue` enables a 1s
+  crossfade and asserts the session advances from the first generated track to
+  the second. It checks the session-level handoff, not audible blend quality or
+  decoder cleanup.
+- `QueueRestoreTest.restoresRemoteQueueFromRoomInSavedOrder` seeds `QueueStore`
+  ids and matching `song` rows, creates a fresh ViewModel, and asserts the saved
+  order, current track and index. It does not kill a process: a real process
+  death remains unverified.
+
+Still not automated: audible crossfade quality, secondary-player cleanup
+assertion, audio focus, Bluetooth, lock-screen notification controls, keystore
+invalidation, live stream expiry, and a true `am kill` restore.
 
 ## 3. Phase 7 visual review (Phase C)
 
@@ -145,5 +156,17 @@ No physical device was used. Unverified: crossfade audio quality, audio focus,
 Bluetooth transport, notification buttons on a lock screen, Keystore key
 invalidation, queue restore across a real process death, live YouTube URL
 expiry, and the visual contrast/insets of the Phase 7 UI. Emulator runs verify
-compilation, logic, database migrations, credential round-trip, and one real
-playback path — not these items.
+compilation, logic, database migrations, credential round-trip, a real playback
+path, the crossfade session handoff, and remote queue id resolution — not these
+items.
+
+## 7. CI verification for this phase
+
+| Run | Head | Result |
+| --- | --- | --- |
+| 47749688106 / 47749770644 | `283a5a8` | instrumentation failed to compile: `onCleared()` is protected on `AndroidViewModel` |
+| 47751301704 | `96c78c2` | debug `tests=160 failures=0 errors=0 skipped=0 suites=26`; instrumentation `tests=21 failures=0 errors=0 skipped=0 classes=6` |
+| 47751333805 | `96c78c2` | same debug and instrumentation results; pre-release `assembleRelease` success through R8; release job skipped because no tag was pushed |
+
+The compile failure is recorded because it is the reason the fix exists. No
+plugin-resolution retry occurred in any of these runs.

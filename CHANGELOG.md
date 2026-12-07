@@ -19,10 +19,14 @@ is `versionName` in `app/build.gradle.kts`.
 - Phase 8 added `docs/PHASE8_RELEASE_READINESS.md`: repository validation, the
   eight-item device validation matrix, the static Phase 7 visual review, and
   the release/signing checks. No device observation is claimed in it.
+- Two emulator tests close the first two gaps in that matrix: crossfade session
+  handoff advances to the next item, and a saved remote queue resolves from
+  Room in the saved order. Instrumentation is now 21 tests across 6 classes.
+  They do not assert audible quality or a real process death.
 
 Baseline commit `ee7ee06`: 146 tests across 23 suites, green. After the full
-change set, CI reports 160 JVM tests in 26 suites and 19 instrumentation tests in
-5 classes, all green, plus a successful R8 release build. Exact runs are cited in
+change set, CI reports 160 JVM tests in 26 suites and 21 instrumentation tests in
+6 classes, all green, plus a successful R8 release build. Exact runs are cited in
 `docs/TECHNICAL_AUDIT.md` section 9.
 
 ### Security
