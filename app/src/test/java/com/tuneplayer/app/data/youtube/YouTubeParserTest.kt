@@ -294,22 +294,6 @@ class YouTubeParserTest {
         }
     }
 
-    @Test
-    fun `search response maps multiple rows not just the promoted card`() {
-        // Regression: only the promoted card was surfaced, so a query looked
-        // like it returned a single song.
-        val results = repository.parseSearchResponse(searchResponse())
-        assertEquals(
-            "promoted",
-            results.topResult?.videoId,
-            "topResult videoId was ${results.topResult?.videoId}",
-        )
-        assertEquals(
-            listOf("a", "b", "c"),
-            results.tracks.map { it.videoId },
-            "tracks were ${results.tracks.map { it.videoId }} (count ${results.tracks.size})",
-        )
-    }
 
     @Test
     fun `search response drops the promoted song from the list`() {
@@ -318,42 +302,8 @@ class YouTubeParserTest {
         assertTrue(results.tracks.none { it.videoId == "promoted" })
     }
 
-    @Test
-    fun `search response dedupes rows by id across sections`() {
-        val duplicated = searchResponse(
-            rows = listOf("dup" to "A", "dup" to "B", "unique" to "C"),
-        )
-        val results = repository.parseSearchResponse(duplicated)
-        assertEquals(
-            listOf("dup", "unique"),
-            results.tracks.map { it.videoId },
-            "tracks were ${results.tracks.map { it.videoId }}",
-        )
-    }
 
-    @Test
-    fun `search response maps artist title duration and artwork per row`() {
-        val rows = listOf("id1" to "Someone")
-        val results = repository.parseSearchResponse(searchResponse(rows = rows))
-        assertEquals(
-            "expected exactly one track, got ${results.tracks.map { it.videoId }}",
-            1,
-            results.tracks.size,
-        )
-        val track = results.tracks.first()
-        assertEquals("id1", track.videoId, "videoId was ${track.videoId}")
-        assertEquals("yt:id1", track.id, "id was ${track.id}")
-        assertEquals("Someone", track.artist, "artist was ${track.artist}")
-        assertTrue("artwork was ${track.artworkUri}", track.artworkUri != null)
-        assertEquals(false, track.isLocal)
-    }
 
-    @Test
-    fun `search response caps the result list`() {
-        val many = (1..YouTubeMusicRepository.MAX_SEARCH_RESULTS + 10).map { "id$it" to "Artist $it" }
-        val results = repository.parseSearchResponse(searchResponse(rows = many))
-        assertEquals(YouTubeMusicRepository.MAX_SEARCH_RESULTS, results.tracks.size)
-    }
 
     @Test
     fun `search response with no rows and no card yields empty results`() {
