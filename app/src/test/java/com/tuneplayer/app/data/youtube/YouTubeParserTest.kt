@@ -283,13 +283,6 @@ class YouTubeParserTest {
                                                     add(responsiveRenderer(videoId = id, artist = artist))
                                                 }
                                             }
-                                            continueToken?.let { token ->
-                                                putJsonObject("continuations") {
-                                                    putJsonArray("nextContinuationData") {
-                                                        put("continuation", token)
-                                                    }
-                                                }
-                                            }
                                         }
                                     },
                                 )
@@ -340,9 +333,9 @@ class YouTubeParserTest {
 
     @Test
     fun `search response caps the result list`() {
-        val many = (1..MAX_SEARCH_RESULTS + 10).map { "id$it" to "Artist $it" }
+        val many = (1..YouTubeMusicRepository.MAX_SEARCH_RESULTS + 10).map { "id$it" to "Artist $it" }
         val results = repository.parseSearchResponse(searchResponse(rows = many))
-        assertEquals(MAX_SEARCH_RESULTS, results.tracks.size)
+        assertEquals(YouTubeMusicRepository.MAX_SEARCH_RESULTS, results.tracks.size)
     }
 
     @Test
