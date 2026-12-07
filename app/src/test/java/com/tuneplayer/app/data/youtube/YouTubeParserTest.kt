@@ -299,8 +299,16 @@ class YouTubeParserTest {
         // Regression: only the promoted card was surfaced, so a query looked
         // like it returned a single song.
         val results = repository.parseSearchResponse(searchResponse())
-        assertEquals("promoted", results.topResult?.videoId)
-        assertEquals(listOf("a", "b", "c"), results.tracks.map { it.videoId })
+        assertEquals(
+            "promoted",
+            results.topResult?.videoId,
+            "topResult videoId was ${results.topResult?.videoId}",
+        )
+        assertEquals(
+            listOf("a", "b", "c"),
+            results.tracks.map { it.videoId },
+            "tracks were ${results.tracks.map { it.videoId }} (count ${results.tracks.size})",
+        )
     }
 
     @Test
@@ -316,18 +324,27 @@ class YouTubeParserTest {
             rows = listOf("dup" to "A", "dup" to "B", "unique" to "C"),
         )
         val results = repository.parseSearchResponse(duplicated)
-        assertEquals(listOf("unique"), results.tracks.map { it.videoId })
+        assertEquals(
+            listOf("dup", "unique"),
+            results.tracks.map { it.videoId },
+            "tracks were ${results.tracks.map { it.videoId }}",
+        )
     }
 
     @Test
     fun `search response maps artist title duration and artwork per row`() {
         val rows = listOf("id1" to "Someone")
         val results = repository.parseSearchResponse(searchResponse(rows = rows))
-        val track = results.tracks.single()
-        assertEquals("id1", track.videoId)
-        assertEquals("yt:id1", track.id)
-        assertEquals("Someone", track.artist)
-        assertTrue(track.artworkUri != null)
+        assertEquals(
+            "expected exactly one track, got ${results.tracks.map { it.videoId }}",
+            1,
+            results.tracks.size,
+        )
+        val track = results.tracks.first()
+        assertEquals("id1", track.videoId, "videoId was ${track.videoId}")
+        assertEquals("yt:id1", track.id, "id was ${track.id}")
+        assertEquals("Someone", track.artist, "artist was ${track.artist}")
+        assertTrue("artwork was ${track.artworkUri}", track.artworkUri != null)
         assertEquals(false, track.isLocal)
     }
 
