@@ -72,6 +72,14 @@ jobs:
           print("QueueOrderMergeTest ran:", any("QueueOrderMergeTest" in s for s in suites))
           PY
 
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
