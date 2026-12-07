@@ -89,7 +89,9 @@ class QueueRestoreTest {
             assertEquals(ids[0], current)
             assertEquals(0, index)
         } finally {
-            onMain { viewModel.onCleared() }
+            // onCleared() is protected on AndroidViewModel; release the client
+            // the same way the ViewModel does when its owner is destroyed.
+            onMain { viewModel.controller?.release() }
         }
     }
 
