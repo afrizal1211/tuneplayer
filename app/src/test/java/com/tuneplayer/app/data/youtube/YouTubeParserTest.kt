@@ -338,6 +338,28 @@ class YouTubeParserTest {
         assertTrue(safe.length <= 400)
     }
 
+    // --- sanitizeErrorBody ---
+    @Test
+    fun `error body sanitizer redacts long opaque values`() {
+        // Continuation tokens and session values must not reach the log.
+        val token = "yQ".repeat(40)
+        val safe = repository.sanitizeErrorBody("""{"error":"$token"}""")
+        assertFalse("token should be redacted", token in safe)
+        assertTrue(safe.contains("<redacted>"))
+    }
+
+    @Test
+    fun `error body sanitizer keeps short readable values`() {
+        val safe = repository.sanitizeErrorBody("""{"error":"Invalid query"}""")
+        assertTrue(safe.contains("Invalid query"))
+    }
+
+    @Test
+    fun `error body sanitizer truncates long bodies`() {
+        val safe = repository.sanitizeErrorBody("x".repeat(1000))
+        assertTrue("body should be truncated", safe.length <= 400)
+    }
+
     // --- parseTrackRenderer dispatch ---
 
     @Test
