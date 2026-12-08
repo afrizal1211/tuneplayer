@@ -72,6 +72,10 @@ data class TunePlayerUiState(
     val searchResults: List<Track> = emptyList(),
     val searchTopResult: Track? = null,
     val searchFilter: YouTubeSearchFilter = YouTubeSearchFilter.ALL,
+    /** Token for the next search page, or null when there are no more results. */
+    val searchContinuation: String? = null,
+    /** True while the next search page is being fetched. */
+    val isLoadingMoreResults: Boolean = false,
     val searchCommitted: Boolean = false,
     val searchSuggestions: List<String> = emptyList(),
     val searchRecommendations: List<Track> = emptyList(),

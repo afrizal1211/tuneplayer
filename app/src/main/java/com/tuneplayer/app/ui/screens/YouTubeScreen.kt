@@ -91,6 +91,9 @@ internal fun YouTubeScreen(
     onPlayNext: (Track) -> Unit,
     onToggleFavorite: (Track) -> Unit,
     onShare: (Track) -> Unit,
+    hasMoreResults: Boolean = false,
+    isLoadingMoreResults: Boolean = false,
+    onLoadMoreResults: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     Column(modifier = Modifier.fillMaxSize()) {
@@ -216,6 +219,9 @@ internal fun YouTubeScreen(
                     topResult = topResult,
                     filter = searchFilter,
                     favoriteIds = favoriteIds,
+                    hasMoreResults = hasMoreResults,
+                    isLoadingMoreResults = isLoadingMoreResults,
+                    onLoadMoreResults = onLoadMoreResults,
                     onPlay = onPlay,
                     onPlayNext = onPlayNext,
                     onToggleFavorite = onToggleFavorite,
@@ -377,6 +383,9 @@ internal fun SearchResultsList(
     topResult: Track?,
     filter: YouTubeSearchFilter,
     favoriteIds: Set<String>,
+    hasMoreResults: Boolean,
+    isLoadingMoreResults: Boolean,
+    onLoadMoreResults: () -> Unit,
     onPlay: (Track) -> Unit,
     onPlayNext: (Track) -> Unit,
     onToggleFavorite: (Track) -> Unit,
@@ -402,7 +411,7 @@ internal fun SearchResultsList(
                 )
             }
         }
-        if (tracks.isNotEmpty()) {
+        if (tracks.isNotEmpty() || isLoadingMoreResults) {
             item(key = "search_results_header") {
                 Text(
                     text = sectionTitle,
@@ -420,6 +429,25 @@ internal fun SearchResultsList(
                     onShare = { onShare(track) },
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
+            }
+            if (hasMoreResults) {
+                item(key = "search_load_more") {
+                    TextButton(
+                        onClick = onLoadMoreResults,
+                        enabled = !isLoadingMoreResults,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (isLoadingMoreResults) {
+                                stringResource(R.string.search_loading_more)
+                            } else {
+                                stringResource(R.string.search_load_more)
+                            },
+                        )
+                    }
+                }
             }
         }
     }
