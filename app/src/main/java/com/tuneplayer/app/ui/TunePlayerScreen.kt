@@ -431,6 +431,9 @@ fun TunePlayerScreen(
                     onPlayNext = viewModel::playNext,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onShare = { track -> shareTrack(context, track) },
+                    hasMoreResults = state.searchContinuation != null,
+                    isLoadingMoreResults = state.isLoadingMoreResults,
+                    onLoadMoreResults = viewModel::loadMoreSearchResults,
                 )
 
                 Screens.Queue.route -> QueueScreen(

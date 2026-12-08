@@ -60,6 +60,8 @@ data class YouTubeSearchSuggestions(
 data class YouTubeSearchResults(
     val topResult: Track? = null,
     val tracks: List<Track> = emptyList(),
+    /** Token for the next page, or null when YouTube has no more results. */
+    val continuation: String? = null,
 )
 
 /**
@@ -190,12 +192,14 @@ class YouTubeMusicRepository {
     suspend fun search(
         query: String,
         filter: YouTubeSearchFilter = YouTubeSearchFilter.ALL,
+        continuation: String? = null,
     ): YouTubeSearchResults =
         parseSearchResponse(
             innerTube.search(
                 client = YouTubeClient.WEB_REMIX,
                 query = query,
                 params = filter.params,
+                continuation = continuation,
             ).body<JsonObject>(),
         )
 
@@ -239,7 +243,25 @@ class YouTubeMusicRepository {
                 .filterNot { it.id == topResult?.id }
                 .distinctBy { it.id }
                 .take(MAX_SEARCH_RESULTS),
+            continuation = collectSearchContinuation(response),
         )
+    }
+
+    /**
+     * Reads the token for the next search page from the response's continuation
+     * stack (continuations[].nextContinuationData.continuation), recursing like
+     * [collectRenderersDeep] because YouTube nests it at varying depths. Null
+     * when the response has no more pages.
+     */
+    internal fun collectSearchContinuation(element: JsonElement): String? = when (element) {
+        is JsonObject -> {
+            (element["nextContinuationData"] as? JsonObject)
+                ?.get("continuation")?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+                ?: element.values.firstNotNullOfOrNull(::collectSearchContinuation)
+        }
+        is JsonArray -> element.firstNotNullOfOrNull(::collectSearchContinuation)
+        else -> null
     }
 
     /**

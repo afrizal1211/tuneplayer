@@ -399,6 +399,7 @@ internal fun TunePlayerViewModel.runSearch(query: String, filter: YouTubeSearchF
         searchSuggestions = emptyList(),
         searchRecommendations = emptyList(),
         isLoadingSuggestions = false,
+        isLoadingMoreResults = false,
         error = null,
     )
     searchJob = viewModelScope.launch {
@@ -408,6 +409,7 @@ internal fun TunePlayerViewModel.runSearch(query: String, filter: YouTubeSearchF
                 uiState = uiState.copy(
                     searchResults = results.tracks,
                     searchTopResult = results.topResult,
+                    searchContinuation = results.continuation,
                     isSearching = false,
                 )
                 refreshHistoryTracks()
@@ -423,6 +425,44 @@ internal fun TunePlayerViewModel.runSearch(query: String, filter: YouTubeSearchF
                     error = error.message ?: app.getString(R.string.error_search_failed),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Loads the next page of search results and appends them to the existing list.
+ *
+ * Continuation state is kept separate from the playback queue: the token only
+ * advances the result list, and the queue is rebuilt from the appended list so
+ * manual entries keep their position ahead of later pages.
+ */
+internal fun TunePlayerViewModel.loadMoreSearchResults() {
+    if (searchJob?.isActive == true) return
+    val token = uiState.searchContinuation ?: return
+    val query = uiState.query.trim()
+    if (query.isEmpty()) return
+    val filter = uiState.searchFilter
+    val existing = uiState.searchResults
+    if (existing.isEmpty()) return
+
+    uiState = uiState.copy(isLoadingMoreResults = true, error = null)
+    viewModelScope.launch {
+        try {
+            val results = youTubeRepository.search(query, filter, continuation = token)
+            if (uiState.query.trim() != query || uiState.searchFilter != filter) {
+                return@launch
+            }
+            val added = results.tracks.filterNot { added -> existing.any { it.id == added.id } }
+            uiState = uiState.copy(
+                searchResults = existing + added,
+                searchContinuation = results.continuation,
+                isLoadingMoreResults = false,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LogCatcher.e(TAG, "load more search results failed", error)
+            uiState = uiState.copy(isLoadingMoreResults = false)
         }
     }
 }
