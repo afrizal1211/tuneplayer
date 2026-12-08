@@ -3,9 +3,9 @@
 All notable changes to this project. Format follows Keep a Changelog; versioning
 is `versionName` in `app/build.gradle.kts`.
 
-## [Unreleased] — 1.0.17 release preparation
+## [Unreleased] — 1.0.18 release preparation
 
-### Pending 1.0.17 — changes since v1.0.16
+### 1.0.17 — changes since v1.0.16
 
 - **Full-screen lyrics view merged.** PR #6 replaces the lyrics bottom sheet
   with a full-screen screen (`ui/screens/LyricsScreen.kt`), adds a blurred
@@ -43,6 +43,11 @@ change set, CI reports 160 JVM tests in 26 suites and 21 instrumentation tests i
 
 ### Fixed
 
+- **Search showed only one page of results.** `InnerTube.search()` at v0.11.0 had
+  no continuation parameter, so the token for the next page was discarded and
+  long queries stopped at whatever the first page held. `innertubex` is now
+  v0.13.2, the token is carried in `YouTubeSearchResults.continuation`, and the
+  search screen offers a load-more row that appends deduplicated results.
 - **CI releases all shipped `versionCode = 1`.** `versionCode` comes from
   `git rev-list --count HEAD`, and `actions/checkout` defaults to a depth-1
   clone, which reports `1`. Android refuses to install a package whose version
