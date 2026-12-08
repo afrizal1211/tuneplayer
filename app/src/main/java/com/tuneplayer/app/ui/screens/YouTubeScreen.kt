@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +78,7 @@ internal fun YouTubeScreen(
     searchCommitted: Boolean,
     favoriteIds: Set<String>,
     isSearching: Boolean,
+    error: String?,
     suggestions: List<String>,
     recommendations: List<Track>,
     isLoadingSuggestions: Boolean,
@@ -200,6 +202,21 @@ internal fun YouTubeScreen(
 
             isSearching -> {
                 SearchLoading()
+            }
+
+            // A failed request must not look like a successful empty search, so
+            // the error branch wins over the empty-state branch.
+            error != null -> {
+                EmptyState(
+                    icon = Icons.Default.SearchOff,
+                    title = stringResource(R.string.search_failed_title),
+                    hint = error,
+                    action = {
+                        TextButton(onClick = onSearch) {
+                            Text(stringResource(R.string.search_retry))
+                        }
+                    },
+                )
             }
 
             results.isEmpty() && topResult == null -> {

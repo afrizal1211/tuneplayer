@@ -8,6 +8,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -312,6 +313,29 @@ class YouTubeParserTest {
         )
         assertNull(results.topResult)
         assertTrue(results.tracks.isEmpty())
+    }
+
+    // --- sanitizeErrorBody ---
+    @Test
+    fun `error body sanitizer redacts long opaque values`() {
+        // Long tokens like continuation values must not reach the log.
+        val token = "yQ".repeat(40)
+        val body = "{\"error\":\"${token}\"}"
+        val safe = repository.sanitizeErrorBody(body)
+        assertFalse("token should be redacted", token in safe)
+        assertTrue(safe.contains("<redacted>"))
+    }
+
+    @Test
+    fun `error body sanitizer keeps short readable values`() {
+        val safe = repository.sanitizeErrorBody("{\"error\":\"Invalid query\"}")
+        assertTrue(safe.contains("Invalid query"))
+    }
+
+    @Test
+    fun `error body sanitizer truncates long bodies`() {
+        val safe = repository.sanitizeErrorBody("x".repeat(1000))
+        assertTrue(safe.length <= 400)
     }
 
     // --- parseTrackRenderer dispatch ---

@@ -14,6 +14,8 @@
     <string name="browse_for_you">For You</string>
 
     <string name="search_hint">Search YouTube Music</string>
+    <string name="search_failed_title">Search failed</string>
+    <string name="search_retry">Retry</string>
     <string name="search_empty">Search for a song, album, or artist.</string>
     <string name="library_empty">No local music found.</string>
     <string name="library_filter_hint">Filter library</string>
