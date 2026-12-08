@@ -417,6 +417,7 @@ fun TunePlayerScreen(
                     searchCommitted = state.searchCommitted,
                     favoriteIds = state.favoriteIds,
                     isSearching = state.isSearching,
+                    error = state.error,
                     suggestions = state.searchSuggestions,
                     recommendations = state.searchRecommendations,
                     isLoadingSuggestions = state.isLoadingSuggestions,

@@ -193,15 +193,40 @@ class YouTubeMusicRepository {
         query: String,
         filter: YouTubeSearchFilter = YouTubeSearchFilter.ALL,
         continuation: String? = null,
-    ): YouTubeSearchResults =
-        parseSearchResponse(
-            innerTube.search(
-                client = YouTubeClient.WEB_REMIX,
-                query = query,
-                params = filter.params,
-                continuation = continuation,
-            ).body<JsonObject>(),
+    ): YouTubeSearchResults {
+        val isContinuation = continuation != null
+        val response = innerTube.search(
+            client = YouTubeClient.WEB_REMIX,
+            query = query,
+            params = filter.params,
+            continuation = continuation,
         )
+        // Diagnostics for the runtime HTTP 400: the library cancels the response
+        // body before throwing, so the reason is otherwise lost. Logs the request
+        // category and status, never the query text, cookies, or auth headers.
+        val status = response.status.value
+        if (status !in 200..299) {
+            val kind = if (isContinuation) "continuation" else "initial"
+            val body = runCatching { response.bodyAsText() }.getOrDefault("")
+            // Strip anything that could be a session token: long opaque values.
+            val sanitized = sanitizeErrorBody(body)
+            val scripts = query.map { codepoint ->
+                when {
+                    Character.UnicodeBlock.of(codepoint) == Character.UnicodeBlock.HIRAGANA -> "hira"
+                    Character.UnicodeBlock.of(codepoint) == Character.UnicodeBlock.KATAKANA -> "kata"
+                    Character.UnicodeBlock.of(codepoint) == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS -> "cjk"
+                    codepoint.isLetter() -> "latin"
+                    else -> "other"
+                }
+            }.distinct().joinToString("+")
+            LogCatcher.w(
+                TAG,
+                "search $kind failed: filter=${filter.name} scripts=$scripts " +
+                    "status=$status body=$sanitized",
+            )
+        }
+        return parseSearchResponse(response.body<JsonObject>())
+    }
 
     /**
      * Parses a YouTube Music search response into a promoted top result plus the
@@ -253,6 +278,14 @@ class YouTubeMusicRepository {
      * [collectRenderersDeep] because YouTube nests it at varying depths. Null
      * when the response has no more pages.
      */
+    /**
+     * Strips long opaque values that could be session tokens or auth data from
+     * a server error body before it reaches the log. Keeps the structure short
+     * enough to be readable in the ring buffer.
+     */
+    internal fun sanitizeErrorBody(body: String): String =
+        body.take(400).replace(Regex("[A-Za-z0-9_-]{32,}"), "<redacted>")
+
     internal fun collectSearchContinuation(element: JsonElement): String? = when (element) {
         is JsonObject -> {
             (element["nextContinuationData"] as? JsonObject)
