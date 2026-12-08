@@ -220,7 +220,7 @@ class YouTubeMusicRepository {
                 }
             }.distinct().joinToString("+")
             LogCatcher.w(
-                TAG,
+                "YouTubeRepo",
                 "search $kind failed: filter=${filter.name} scripts=$scripts " +
                     "status=$status body=$sanitized",
             )
