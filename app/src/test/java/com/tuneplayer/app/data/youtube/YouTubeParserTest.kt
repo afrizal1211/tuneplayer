@@ -243,7 +243,6 @@ class YouTubeParserTest {
     private fun searchResponse(
         promotedVideoId: String? = "promoted",
         rows: List<Pair<String, String>> = listOf("a" to "Artist A", "b" to "Artist B", "c" to "Artist C"),
-        continueToken: String? = null,
     ): JsonObject = buildJsonObject {
         promotedVideoId?.let { vid ->
             putJsonArray("contents") {

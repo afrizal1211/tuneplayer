@@ -3,9 +3,35 @@
 All notable changes to this project. Format follows Keep a Changelog; versioning
 is `versionName` in `app/build.gradle.kts`.
 
-## [Unreleased] — 1.0.17 release preparation
+## [Unreleased] — after 1.0.17
 
-### Pending 1.0.17 — changes since v1.0.16
+### Added
+
+- **Search results load more than one page.** `innertubex` is upgraded from
+  v0.11.0 to v0.13.2, the first version whose `InnerTube.search()` accepts a
+  `continuation` parameter. The token from the response is now carried in
+  `YouTubeSearchResults.continuation`, the search screen shows a load-more row
+  while one exists, and appended rows are deduplicated by id. Pagination state
+  is separate from the playback queue, so loading a page cannot disturb what is
+  queued or playing.
+- Three parser cases for the continuation token: present in a shelf,
+  absent, and nested at an arbitrary depth.
+
+### Notes
+
+- The reported symptom (a search showing one song) was **not reproducible**.
+  `search()` parsed up to `MAX_SEARCH_RESULTS` (30) rows and the list rendered
+  all of them. The real gap was the missing second page.
+- The continuation request itself has not been exercised against a live
+  YouTube session; that needs a signed-in device.
+
+## [1.0.17] released
+
+The tagged release at fbc5ca4 contains the audit fixes, Phase 7 UI, and
+readiness review. Load-more search is on main after it and is not in this
+release.
+
+### Included in 1.0.17
 
 - **Full-screen lyrics view merged.** PR #6 replaces the lyrics bottom sheet
   with a full-screen screen (`ui/screens/LyricsScreen.kt`), adds a blurred

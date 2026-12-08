@@ -13,6 +13,7 @@ enum class AppTheme { System, Light, Dark }
  * Shared with the Room read path so the prefs import and the SQL query cannot
  * disagree about the cap.
  */
+
 const val SEARCH_HISTORY_LIMIT = 20
 
 /**
