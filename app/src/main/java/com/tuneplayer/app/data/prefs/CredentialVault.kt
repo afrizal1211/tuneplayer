@@ -59,9 +59,30 @@ internal class CredentialVault(context: Context) {
             .onFailure { LogCatcher.w(TAG, "credential encrypt failed for $key", it) }
             .getOrElse { PLAINTEXT_PREFIX + value }
         prefs.edit().putString(key, encoded).apply()
+        // A later successful write must not clear the flag while another key
+        // still holds a plaintext fallback.
+        degraded = prefs.all.values.any { it is String && it.startsWith(PLAINTEXT_PREFIX) }
     }
 
-    fun remove(key: String) = prefs.edit().remove(key).apply()
+    /**
+     * True when the most recent write fell back to plaintext because the
+     * Keystore rejected the key. Surfaced in Settings so the user knows the
+     * stored credential is not encrypted and can re-sign-in after the device
+     * change that caused it.
+     */
+    var degraded: Boolean = false
+        private set
+
+    init {
+        // Recomputed on construction so a fallback from a previous process is
+        // still reported after an app restart.
+        degraded = prefs.all.values.any { it is String && it.startsWith(PLAINTEXT_PREFIX) }
+    }
+
+    fun remove(key: String) {
+        prefs.edit().remove(key).apply()
+        degraded = prefs.all.values.any { it is String && it.startsWith(PLAINTEXT_PREFIX) }
+    }
 
     private fun encrypt(plaintext: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)

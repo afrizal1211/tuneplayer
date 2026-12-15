@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +76,7 @@ fun SettingsScreen(
     eqBandRange: IntRange?,
     eqPreset: Int,
     youtubeSignedIn: Boolean,
+    credentialsDegraded: Boolean,
     youtubeAudioQuality: YouTubeAudioQuality,
     onThemeChange: (AppTheme) -> Unit,
     onEqualizerChange: (Boolean, Int, Int) -> Unit,
@@ -111,16 +113,17 @@ fun SettingsScreen(
     var discordAppIdInput by remember { mutableStateOf("") }
     var backupStatus by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) {
             BackupManager.export(context, uri)
                 .onSuccess { count ->
-                    backupStatus = context.getString(R.string.backup_exported, count)
+                    backupStatus = resources.getString(R.string.backup_exported, count)
                 }
                 .onFailure { error ->
-                    backupStatus = context.getString(
+                    backupStatus = resources.getString(
                         R.string.backup_failed,
                         error.message ?: error.javaClass.simpleName,
                     )
@@ -134,10 +137,10 @@ fun SettingsScreen(
             BackupManager.restore(context, uri)
                 .onSuccess { count ->
                     onReloadFromStores()
-                    backupStatus = context.getString(R.string.backup_imported, count)
+                    backupStatus = resources.getString(R.string.backup_imported, count)
                 }
                 .onFailure { error ->
-                    backupStatus = context.getString(
+                    backupStatus = resources.getString(
                         R.string.backup_failed,
                         error.message ?: error.javaClass.simpleName,
                     )
@@ -225,6 +228,14 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
         SettingsSectionTitle(stringResource(R.string.settings_youtube_account))
+        if (credentialsDegraded) {
+            Text(
+                text = stringResource(R.string.settings_credentials_degraded),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -695,7 +706,7 @@ fun SettingsScreen(
                 context.startActivity(
                     android.content.Intent.createChooser(
                         intent,
-                        context.getString(R.string.logs_share),
+                        resources.getString(R.string.logs_share),
                     ),
                 )
             },

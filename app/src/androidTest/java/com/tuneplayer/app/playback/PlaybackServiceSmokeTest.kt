@@ -114,6 +114,7 @@ class PlaybackServiceSmokeTest {
             settings.crossfadeDurationSeconds = 1f
             settings.automixEnabled = false
         }
+        PlaybackService.crossfadeHandoffSynchronousForTest = true
         try {
             val mediaController = connect()
             onMain {
@@ -132,7 +133,17 @@ class PlaybackServiceSmokeTest {
                 currentMediaId == "crossfade-2"
             }
             assertEquals("crossfade-2", currentMediaId)
+            // The transition fires when the primary takes the item; the
+            // handoff ramp and cleanup run right after, so poll for the
+            // secondary being released instead of asserting it instantly.
+            await("secondary player released after handoff", timeoutMs = 10_000) {
+                serviceRef()?.secondaryPlayerForTest() == null
+            }
+            // Once the second track is current the service must not arm another
+            // blend for a nonexistent third item.
+            assertEquals("crossfade-2", currentMediaId)
         } finally {
+            PlaybackService.crossfadeHandoffSynchronousForTest = false
             onMain {
                 settings.crossfadeEnabled = false
                 settings.crossfadeDurationSeconds = 5f
@@ -140,6 +151,9 @@ class PlaybackServiceSmokeTest {
             trackFile.delete()
         }
     }
+
+    /** The running service instance, for assertions on state the controller does not expose. */
+    private fun serviceRef(): PlaybackService? = PlaybackService.lastInstance
 
     /** Runs [block] on the main thread, rethrowing whatever it threw. */
     private fun onMain(block: () -> Unit) {
@@ -183,7 +197,7 @@ class PlaybackServiceSmokeTest {
         throw AssertionError("timed out waiting for: $what")
     }
 
-    private companion object {
+    internal companion object {
         /**
          * Writes a minimal 16-bit mono PCM WAV of silence.
          *

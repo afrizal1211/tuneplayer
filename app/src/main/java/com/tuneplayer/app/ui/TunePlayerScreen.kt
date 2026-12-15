@@ -212,7 +212,7 @@ fun TunePlayerScreen(
         LocalNowPlayingId provides state.currentTrack?.id,
         LocalDownloadUiState provides DownloadUiState(
             downloadedIds = state.downloadedTracks.map { it.id }.toSet(),
-            progress = state.downloadProgress,
+            progress = viewModel.downloadProgressState.progress,
         ),
         LocalDownloadTrack provides viewModel::downloadTrack,
         LocalRemoveDownload provides viewModel::removeDownload,
@@ -522,6 +522,7 @@ fun TunePlayerScreen(
                     onEqBandChange = viewModel::setEqBand,
                     onEqPresetChange = viewModel::setEqPreset,
                     youtubeSignedIn = state.youtubeSignedIn,
+                    credentialsDegraded = state.credentialsDegraded,
                     youtubeAudioQuality = state.youtubeAudioQuality,
                     onYouTubeLogin = viewModel::connectYouTubeAccount,
                     onYouTubeLogout = viewModel::disconnectYouTubeAccount,
@@ -551,7 +552,7 @@ fun TunePlayerScreen(
 
                 Screens.Downloads.route -> DownloadsScreen(
                     tracks = state.downloadedTracks,
-                    totalBytes = state.downloadTotalBytes,
+                    totalBytes = viewModel.downloadProgressState.totalBytes,
                     favoriteIds = state.favoriteIds,
                     onPlay = viewModel::play,
                     onPlayNext = viewModel::playNext,

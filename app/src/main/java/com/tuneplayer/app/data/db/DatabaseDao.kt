@@ -75,6 +75,10 @@ interface DatabaseDao {
     @Query("UPDATE song SET playTime = playTime + :deltaMs WHERE id = :id")
     suspend fun addPlayTime(id: String, deltaMs: Long)
 
+    /** Last heard position for explicit replays; 0 resets to the start. */
+    @Query("UPDATE song SET resumePositionMs = :positionMs WHERE id = :id")
+    suspend fun setResumePosition(id: String, positionMs: Long)
+
     // --- Playlists ---
 
     @Query("SELECT * FROM playlist ORDER BY position ASC, createdAt DESC")
@@ -180,4 +184,11 @@ interface DatabaseDao {
 
     @Insert
     suspend fun insertEvent(event: EventEntity)
+
+    /** Keeps only the newest [keep] events; stats screens read at most 100. */
+    @Query(
+        "DELETE FROM event WHERE id NOT IN " +
+            "(SELECT id FROM event ORDER BY timestamp DESC LIMIT :keep)",
+    )
+    suspend fun pruneEvents(keep: Int = 5000)
 }

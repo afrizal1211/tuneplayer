@@ -778,7 +778,10 @@ branch and crossfade timing cannot be triggered on purpose in a test. This is th
 ## 10. Severity of what remains
 
 Nothing at S1 or S2 remains open. What is left is one duplicated storage design
-(L1, L3), one deferred schema change (R-2: the unindexed child foreign key), two
-architecture decisions that are real but expensive to reverse (N1, N2), and the
-playback engine still having no on-device test (P1). None of them break
-playback, lose data, or leak credentials in the current build.
+(L1, L3), two architecture decisions that are real but expensive to reverse (N1,
+N2), and the playback engine still having no on-device test (P1). The deferred
+schema change (R-2: unindexed child foreign key) turned out to be already fixed
+in schema v3 — every child column of a cascading foreign key in
+`PlaylistEntities.kt` carries `@ColumnInfo(index = true)`; closed as stale.
+None of the remaining items break playback, lose data, or leak credentials in the
+current build.

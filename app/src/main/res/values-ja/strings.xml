@@ -126,8 +126,10 @@
     <string name="library_group_songs">曲</string>
     <string name="library_group_albums">アルバム</string>
     <string name="library_group_artists">アーティスト</string>
+    <string name="library_group_folders">フォルダ</string>
     <string name="library_unknown_album">不明なアルバム</string>
     <string name="library_unknown_artist">不明なアーティスト</string>
+    <string name="library_unknown_folder">不明なフォルダ</string>
     <string name="library_group_count">%1$d曲</string>
     <string name="settings_audio_effects">オーディオ効果</string>
     <string name="settings_enable_effects">効果を有効にする</string>
@@ -172,6 +174,7 @@
     <string name="settings_youtube_connected">接続済み</string>
     <string name="settings_youtube_not_connected">未接続</string>
     <string name="settings_youtube_account_summary">アカウントで検索と再生を利用するにはサインインしてください。</string>
+    <string name="settings_credentials_degraded">保存された認証情報をこの端末で暗号化できなかったため、暗号化されずに保存されています。再度サインインすると暗号化し直されます。</string>
     <string name="action_sign_in">サインイン</string>
     <string name="action_sign_out">サインアウト</string>
     <string name="settings_audio_quality">音質</string>

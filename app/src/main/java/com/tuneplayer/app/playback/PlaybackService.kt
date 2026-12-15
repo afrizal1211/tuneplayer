@@ -8,7 +8,11 @@ import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.datasource.DefaultDataSource
@@ -146,6 +150,70 @@ class PlaybackService : MediaSessionService() {
     private val audioSettingsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyAudioSettings() }
 
+    /**
+     * Lets the system (media button, Android Auto) resume the saved queue
+     * after this process died, without opening the UI first. Items are
+     * rebuilt from QueueStore ids resolved against downloads and Room;
+     * unresolved remote entries are skipped rather than queued broken.
+     */
+    @OptIn(UnstableApi::class)
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onPlaybackResumption(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            scope.launch {
+                runCatching { buildResumptionItems() }
+                    .onSuccess { items ->
+                        if (!future.isDone) future.set(items)
+                    }
+                    .onFailure { error ->
+                        if (!future.isDone) future.setException(error)
+                    }
+            }
+            return future
+        }
+    }
+
+    private suspend fun buildResumptionItems(): MediaSession.MediaItemsWithStartPosition {
+        val empty = MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+        val app = application as TunePlayerApp
+        val ids = app.queueStore.ids
+        if (ids.isEmpty()) return empty
+        val savedIndex = app.queueStore.index.coerceIn(0, ids.lastIndex)
+        val savedPosition = app.queueStore.positionMs.coerceAtLeast(0L)
+        val songs = runCatching { app.database.dao().songsByIds(ids) }
+            .getOrDefault(emptyList())
+            .associateBy { it.id }
+        val items = ids.mapNotNull { id ->
+            val uri = app.offlineDownloadManager.localUri(id)
+                ?: songs[id]?.mediaUri?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val song = songs[id]
+            MediaItem.Builder()
+                .setMediaId(id)
+                .setUri(uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song?.title?.takeIf { it.isNotBlank() } ?: id)
+                        .setArtist(song?.artist?.takeIf { it.isNotBlank() })
+                        .setAlbumTitle(song?.album?.takeIf { it.isNotBlank() })
+                        .setArtworkUri(
+                            song?.artworkUri?.takeIf { it.isNotBlank() }?.let(Uri::parse),
+                        )
+                        .build(),
+                )
+                .build()
+        }
+        if (items.isEmpty()) return empty
+        val startIndex = items.indexOfFirst { it.mediaId == ids[savedIndex] }
+            .takeIf { it >= 0 } ?: 0
+        val startPosition =
+            if (items[startIndex].mediaId == ids[savedIndex]) savedPosition else 0L
+        return MediaSession.MediaItemsWithStartPosition(items, startIndex, startPosition)
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             applyAudioSettings()
@@ -195,6 +263,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        lastInstance = this
 
         // A previous service instance may have died without releasing its
         // effects. Start from a clean slate; sessions can be reused.
@@ -210,6 +279,9 @@ class PlaybackService : MediaSessionService() {
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // Keeps the CPU/network awake during screen-off streaming so a
+            // sleeping device cannot stall playback mid-track.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
         this.player = player
@@ -218,6 +290,7 @@ class PlaybackService : MediaSessionService() {
         applyAudioSettings()
 
         mediaSession = MediaSession.Builder(this, player)
+            .setCallback(sessionCallback)
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,
@@ -361,11 +434,21 @@ class PlaybackService : MediaSessionService() {
             val triggerAt = duration - blendMs - CROSSFADE_END_GUARD_MS
             var prepared = false
             while (isActive) {
-                if (!settingsStore.crossfadeEnabled || isCrossfading) return@launch
-                if (player.currentMediaItem?.mediaId != outgoingMediaId) return@launch
+                // Exits after the peer was prepared must drop it, or a stale
+                // secondary leaks until the next blend arms. An active
+                // crossfade owns its peer, so never release under it.
+                if (!settingsStore.crossfadeEnabled || isCrossfading) {
+                    if (!isCrossfading) releaseSecondaryPlayer()
+                    return@launch
+                }
+                if (player.currentMediaItem?.mediaId != outgoingMediaId) {
+                    releaseSecondaryPlayer()
+                    return@launch
+                }
                 if (player.playbackState == Player.STATE_IDLE ||
                     player.playbackState == Player.STATE_ENDED
                 ) {
+                    releaseSecondaryPlayer()
                     return@launch
                 }
 
@@ -379,6 +462,10 @@ class PlaybackService : MediaSessionService() {
                         .coerceAtMost(blendMs)
                     if (adjusted >= MIN_CROSSFADE_MS) {
                         startCrossfade(targetIndex, target.mediaId, adjusted, plan)
+                    } else {
+                        // Trigger woke too late to blend: drop the prepared
+                        // peer instead of leaking it at full volume-0.
+                        releaseSecondaryPlayer()
                     }
                     return@launch
                 }
@@ -445,6 +532,20 @@ class PlaybackService : MediaSessionService() {
         val secondary = secondaryPlayer ?: return
         if (isCrossfading) return
 
+        // Test-only synchronous handoff: move the session straight onto the
+        // target without the volume ramp, so instrumentation does not depend on
+        // blend timing on an emulator.
+        if (crossfadeHandoffSynchronousForTest) {
+            isCrossfading = true
+            crossfadeTargetIndex = targetIndex
+            crossfadeOutgoingMediaId = player.currentMediaItem?.mediaId
+            player.seekTo(targetIndex, secondary.currentPosition.coerceAtLeast(0L))
+            player.playWhenReady = crossfadePlaybackRequested
+            finishCrossfadeCleanup()
+            scheduleCrossfade()
+            return
+        }
+
         crossfadeJob?.cancel()
         crossfadeJob = scope.launch {
             isCrossfading = true
@@ -508,6 +609,9 @@ class PlaybackService : MediaSessionService() {
                 }
                 finishCrossfade(secondary)
             } catch (cancelled: CancellationException) {
+                // A cancelled blend must still drop its peer; rethrowing
+                // bare leaves secondaryPlayer set on the service forever.
+                cancelCrossfade(resetVolume = true)
                 throw cancelled
             } catch (error: Exception) {
                 LogCatcher.w(TAG, "crossfade failed: ${error.message}")
@@ -674,6 +778,12 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
 
+    /** Test hook: the crossfade peer, null once the handoff released it. */
+    internal fun secondaryPlayerForTest(): ExoPlayer? = secondaryPlayer
+
+    /** Test hook: the live session for assertions about the service instance. */
+    internal fun sessionForTest(): MediaSession? = mediaSession
+
     override fun onDestroy() {
         settingsStore.unregisterListener(audioSettingsListener)
         tempoWarmJobs.values.forEach { it.cancel() }
@@ -693,8 +803,15 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "Crossfade"
+
+        /** Test hook: the most recently created service instance. */
+        internal var lastInstance: PlaybackService? = null
+            private set
+
+        /** Test hook: when true, crossfades hand off synchronously without the ramp. */
+        internal var crossfadeHandoffSynchronousForTest = false
 
         /** Leave a sliver of the outgoing track audible after the blend. */
         const val CROSSFADE_END_GUARD_MS = 250L

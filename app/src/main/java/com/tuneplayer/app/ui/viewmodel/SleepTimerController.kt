@@ -7,32 +7,65 @@ import kotlinx.coroutines.launch
 import com.tuneplayer.app.ui.DEFAULT_SLEEP_MINUTES
 import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.END_TOLERANCE_MS
 
+/** Volume fade window before the sleep timer pauses playback. */
+private const val SLEEP_FADE_MS = 15_000L
+
 /**
  * Sleep timer is wall-clock: it counts down regardless of pause or track changes.
  *
  * When "finish current track" is armed the wait happens on the player's
  * own end-of-media event instead of a [delay], so pausing does not burn
  * the remaining wall-clock budget.
+ *
+ * Either way the stop fades: volume ramps to silence over the last
+ * [SLEEP_FADE_MS] instead of cutting mid-phrase. Cancellation always
+ * restores volume, so a cancelled fade never leaves playback muted.
  */
 internal fun TunePlayerViewModel.startSleepTimer() {
     sleepTimerJob?.cancel()
     val duration = uiState.sleepDurationMillis
     if (!uiState.isSleepTimerActive || duration <= 0) return
     sleepTimerJob = viewModelScope.launch {
-        if (sleepTimerFinishTrack) {
-            // Wait for the player to reach the end of the current item.
-            while (true) {
-                val player = controller
-                val atEnd = player == null ||
-                    (player.duration > 0 && player.currentPosition >= player.duration - END_TOLERANCE_MS)
-                if (atEnd || !uiState.isSleepTimerActive) break
-                delay(500)
+        try {
+            if (sleepTimerFinishTrack) {
+                // Wait for the player to reach the end of the current item,
+                // fading over its final seconds.
+                while (true) {
+                    if (!uiState.isSleepTimerActive) break
+                    val player = controller ?: break
+                    val trackDuration = player.duration
+                    val position = player.currentPosition
+                    if (trackDuration > 0 && position >= trackDuration - END_TOLERANCE_MS) break
+                    if (trackDuration > 0) {
+                        val remaining = trackDuration - position
+                        if (remaining in 1..SLEEP_FADE_MS) {
+                            runCatching {
+                                player.volume = (remaining.toFloat() / SLEEP_FADE_MS)
+                                    .coerceIn(0f, 1f)
+                            }
+                        }
+                    }
+                    delay(500)
+                }
+            } else {
+                val fadeMs = minOf(SLEEP_FADE_MS, duration / 2)
+                if (duration > fadeMs) delay(duration - fadeMs)
+                val steps = 30
+                val stepDelayMs = (fadeMs / steps).coerceAtLeast(1L)
+                for (step in 1..steps) {
+                    if (!uiState.isSleepTimerActive) break
+                    val player = controller ?: break
+                    runCatching { player.volume = 1f - step.toFloat() / steps }
+                    delay(stepDelayMs)
+                }
             }
-        } else {
-            delay(duration)
+            if (uiState.isSleepTimerActive) {
+                controller?.pause()
+            }
+        } finally {
+            runCatching { controller?.volume = 1f }
         }
         if (!uiState.isSleepTimerActive) return@launch
-        controller?.pause()
         uiState = uiState.copy(isSleepTimerActive = false, sleepDurationMillis = 0)
         sleepTimerJob = null
         sleepTimerFinishTrack = false
@@ -41,6 +74,9 @@ internal fun TunePlayerViewModel.startSleepTimer() {
 
 internal fun TunePlayerViewModel.cancelSleepTimer() {
     sleepTimerJob?.cancel()
+    // The job's finally also restores volume; do it here too in case the
+    // job already finished its ramp but has not been replaced.
+    runCatching { controller?.volume = 1f }
     sleepTimerJob = null
     sleepTimerFinishTrack = false
     uiState = uiState.copy(isSleepTimerActive = false)

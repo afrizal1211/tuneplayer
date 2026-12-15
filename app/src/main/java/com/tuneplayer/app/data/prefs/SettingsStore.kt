@@ -45,6 +45,9 @@ class SettingsStore(context: Context) {
      */
     private val vault = CredentialVault(context)
 
+    /** True when a stored credential fell back to plaintext (Keystore rejected the key). */
+    val credentialsDegraded: Boolean get() = vault.degraded
+
     var theme: AppTheme
         get() = runCatching { AppTheme.valueOf(prefs.getString(KEY_THEME, null).orEmpty()) }
             .getOrDefault(AppTheme.System)
@@ -177,8 +180,9 @@ class SettingsStore(context: Context) {
     /** YouTube Music session captured from the in-app WebView login. */
     var youtubeCookie: String?
         // The prefs fallback reads a plaintext value left by an older version;
-        // the first write moves it into the vault and deletes the copy.
-        get() = vault.read(KEY_YOUTUBE_COOKIE) ?: prefs.getString(KEY_YOUTUBE_COOKIE, null)
+        // a read hit migrates it into the vault and deletes the plaintext copy
+        // immediately, instead of waiting for the first write.
+        get() = vault.read(KEY_YOUTUBE_COOKIE) ?: migrateLegacyPlaintext(KEY_YOUTUBE_COOKIE)
         set(value) {
             if (prefs.contains(KEY_YOUTUBE_COOKIE)) prefs.edit().remove(KEY_YOUTUBE_COOKIE).apply()
             vault.write(KEY_YOUTUBE_COOKIE, value)
@@ -191,7 +195,7 @@ class SettingsStore(context: Context) {
      */
     var youtubeDataSyncId: String?
         get() = vault.read(KEY_YOUTUBE_DATA_SYNC_ID)
-            ?: prefs.getString(KEY_YOUTUBE_DATA_SYNC_ID, null)?.takeIf { it.isNotBlank() }
+            ?: migrateLegacyPlaintext(KEY_YOUTUBE_DATA_SYNC_ID)?.takeIf { it.isNotBlank() }
         set(value) {
             if (prefs.contains(KEY_YOUTUBE_DATA_SYNC_ID)) {
                 prefs.edit().remove(KEY_YOUTUBE_DATA_SYNC_ID).apply()
@@ -202,7 +206,7 @@ class SettingsStore(context: Context) {
     /** Auth-user index for the session; not a secret, but part of the same set. */
     var youtubeAuthUser: String
         get() = vault.read(KEY_YOUTUBE_AUTH_USER)
-            ?: prefs.getString(KEY_YOUTUBE_AUTH_USER, "0").orEmpty().ifBlank { "0" }
+            ?: migrateLegacyPlaintext(KEY_YOUTUBE_AUTH_USER).orEmpty().ifBlank { "0" }
         set(value) {
             if (prefs.contains(KEY_YOUTUBE_AUTH_USER)) prefs.edit().remove(KEY_YOUTUBE_AUTH_USER).apply()
             vault.write(KEY_YOUTUBE_AUTH_USER, value.filter { it.isDigit() }.ifBlank { "0" })
@@ -243,7 +247,7 @@ class SettingsStore(context: Context) {
         }
 
     var discordToken: String?
-        get() = vault.read(KEY_DISCORD_TOKEN) ?: prefs.getString(KEY_DISCORD_TOKEN, null)
+        get() = vault.read(KEY_DISCORD_TOKEN) ?: migrateLegacyPlaintext(KEY_DISCORD_TOKEN)
         set(value) {
             if (prefs.contains(KEY_DISCORD_TOKEN)) prefs.edit().remove(KEY_DISCORD_TOKEN).apply()
             vault.write(KEY_DISCORD_TOKEN, value)
@@ -303,6 +307,17 @@ class SettingsStore(context: Context) {
 
     fun clearSearchHistory() {
         searchHistory = emptyList()
+    }
+
+    /**
+     * Reads a plaintext credential left in prefs by an older version, moves it
+     * into the vault, and deletes the plaintext copy in the same step.
+     */
+    private fun migrateLegacyPlaintext(key: String): String? {
+        val legacy = prefs.getString(key, null) ?: return null
+        vault.write(key, legacy)
+        prefs.edit().remove(key).apply()
+        return legacy
     }
 
     /** Let the playback service react to effect changes made by the UI. */
