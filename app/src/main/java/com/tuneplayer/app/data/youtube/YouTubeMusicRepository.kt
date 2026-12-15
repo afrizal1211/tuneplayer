@@ -1,6 +1,7 @@
 package com.tuneplayer.app.data.youtube
 
 import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.InnerTubeHttpException
 import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
 import com.metrolist.innertubex.cipher.YouTubeCipherService
@@ -195,13 +196,37 @@ class YouTubeMusicRepository {
         continuation: String? = null,
     ): YouTubeSearchResults =
         parseSearchResponse(
-            innerTube.search(
-                client = YouTubeClient.WEB_REMIX,
-                query = query,
-                params = filter.params,
-                continuation = continuation,
-            ).body<JsonObject>(),
+            searchWithLoginFallback(query, filter, continuation),
         )
+
+    /**
+     * Search with the signed-in session first. A stale or inconsistent
+     * login session (cookie/dataSyncId/SAPISID) makes YouTube answer 400
+     * where the same request signed-out succeeds, so a 400 retries without
+     * account auth instead of failing the whole search. Other statuses
+     * (401/403/429/5xx) keep their original meaning and propagate.
+     */
+    private suspend fun searchWithLoginFallback(
+        query: String,
+        filter: YouTubeSearchFilter,
+        continuation: String?,
+    ): JsonObject {
+        suspend fun attempt(setLogin: Boolean?) = innerTube.search(
+            client = YouTubeClient.WEB_REMIX,
+            query = query,
+            params = filter.params,
+            continuation = continuation,
+            setLogin = setLogin,
+        ).body<JsonObject>()
+
+        return try {
+            attempt(null)
+        } catch (error: InnerTubeHttpException) {
+            if (error.status.value != 400) throw error
+            LogCatcher.w("YouTubeRepo", "search 400 with session; retrying signed-out")
+            attempt(false)
+        }
+    }
 
     /**
      * Parses a YouTube Music search response into a promoted top result plus the
@@ -280,13 +305,26 @@ class YouTubeMusicRepository {
         val query = input.trim()
         if (query.isEmpty()) return YouTubeSearchSuggestions()
 
-        val response = innerTube
-            .getSearchSuggestions(
-                client = YouTubeClient.WEB_REMIX,
-                input = query,
-                setLogin = signedIn,
-            )
-            .body<GetSearchSuggestionsResponse>()
+        val response = try {
+            innerTube
+                .getSearchSuggestions(
+                    client = YouTubeClient.WEB_REMIX,
+                    input = query,
+                    setLogin = signedIn,
+                )
+                .body<GetSearchSuggestionsResponse>()
+        } catch (error: InnerTubeHttpException) {
+            // Same stale-session 400 as search; retry without account auth.
+            if (error.status.value != 400 || !signedIn) throw error
+            LogCatcher.w("YouTubeRepo", "suggestions 400 with session; retrying signed-out")
+            innerTube
+                .getSearchSuggestions(
+                    client = YouTubeClient.WEB_REMIX,
+                    input = query,
+                    setLogin = false,
+                )
+                .body<GetSearchSuggestionsResponse>()
+        }
 
         val queries = mutableListOf<String>()
         val tracks = mutableListOf<Track>()
