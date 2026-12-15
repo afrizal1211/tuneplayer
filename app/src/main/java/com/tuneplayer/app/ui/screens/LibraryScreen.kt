@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -288,7 +289,7 @@ internal fun GroupedTrackList(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = stringResource(R.string.library_group_count, groupTracks.size),
+                        text = pluralStringResource(R.plurals.library_group_count, groupTracks.size, groupTracks.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

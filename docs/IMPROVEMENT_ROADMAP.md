@@ -71,28 +71,34 @@ queue restore, and live stream expiry remain unverified on hardware.
 
 ## 5. Next
 
+- **Baseline profile** — generate with the macrobenchmark module on a real
+  device/emulator run; nothing to ship until a profile exists.
+- **WorkManager downloads** — product decision: whether downloads must
+  survive the app being swiped away or the device rebooting.
+- **Android Auto browse** (`MediaLibraryService`) — product decision.
+  Playback resumption already works; browsing is the larger feature.
+
 ## 6. Later — real, not urgent
 
 ### R-6. Split the remaining UI state (S3)
 
-**What.** Progress is out of `TunePlayerUiState`, but 78 fields remain in one
-object. Library data, queue, search results, and settings could be separate
-holders on the same pattern.
+**What.** Progress (`PlaybackProgress`) and download progress
+(`DownloadProgressState`) are out of `TunePlayerUiState`, but ~81 fields
+remain in one object. Library data, queue, search results, and settings
+could be separate holders on the same pattern.
 
-**Why.** `PlaybackProgress` fixed the 4 Hz case, which was the only one writing
-that often. The rest change on user action, so the remaining cost is bounded.
+**Why.** The holders fixed the cases writing several times a second. The
+rest change on user action, so the remaining cost is bounded.
 
 **Trigger.** Profiling shows a recomposition cascade traceable to an unrelated
 field, or a report of jank while scrolling with a large library.
 
-### R-7. Local library: folders and incremental scanning (S3, feature)
+### R-7. Local library: folders and incremental scanning (S3, feature) — **Done**
 
-`LocalMusicRepository` issues one query and returns everything. There is no
-folder grouping, no `dateModified` tracking, and no `ContentObserver`. On a
-50,000-track library that is a multi-second scan on every refresh.
-
-**Trigger.** A user report of slow library load, or a request for folder
-browsing. Not worth pre-building.
+Implemented in PR #16: unchanged rows reuse `Track` instances keyed by
+`DATE_MODIFIED`, a debounced `ContentObserver` refreshes the library when
+MediaStore changes, and Folders grouping joins Albums/Artists. Remaining
+cost is the full MediaStore query itself, which is what notices deletions.
 
 ### R-8. Add `LICENSE` (S4) — **Done**
 

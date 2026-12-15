@@ -70,7 +70,14 @@ class LocalMusicRepository(private val context: Context) {
                             .toString(),
                         mediaUri = ContentUris.withAppendedId(collection, id).toString(),
                         isLocal = true,
-                        folder = folderLabel(cursor, relativePathColumn, dataColumn),
+                        folder = resolveFolderLabel(
+                            if (relativePathColumn >= 0) {
+                                cursor.getString(relativePathColumn)
+                            } else {
+                                null
+                            },
+                            if (dataColumn >= 0) cursor.getString(dataColumn) else null,
+                        ),
                     )
                     refreshed[id] = CachedTrack(dateModified, track)
                     tracks += track
@@ -81,20 +88,17 @@ class LocalMusicRepository(private val context: Context) {
         tracks
     }
 
-    /** Display label for the grouping header: relative folder tail, else parent dir name. */
-    private fun folderLabel(
-        cursor: android.database.Cursor,
-        relativePathColumn: Int,
-        dataColumn: Int,
-    ): String? = when {
-        relativePathColumn >= 0 -> cursor.getString(relativePathColumn)
-            ?.trim()
-            ?.trimEnd('/')
-            ?.takeIf { it.isNotEmpty() }
-        dataColumn >= 0 -> cursor.getString(dataColumn)
-            ?.substringBeforeLast('/')
-            ?.substringAfterLast('/')
-            ?.takeIf { it.isNotEmpty() }
-        else -> null
-    }
+}
+
+/**
+ * Display label for the folder grouping header: relative folder tail when
+ * the RELATIVE_PATH column exists, else the parent directory name.
+ */
+internal fun resolveFolderLabel(relativePath: String?, dataPath: String?): String? {
+    val relative = relativePath?.trim()?.trimEnd('/')
+    if (!relative.isNullOrEmpty()) return relative
+    return dataPath
+        ?.substringBeforeLast('/')
+        ?.substringAfterLast('/')
+        ?.takeIf { it.isNotEmpty() }
 }

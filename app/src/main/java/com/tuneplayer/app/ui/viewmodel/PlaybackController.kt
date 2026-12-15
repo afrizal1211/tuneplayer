@@ -142,6 +142,9 @@ internal fun TunePlayerViewModel.seekTo(positionMs: Long) {
     player.seekTo(target)
     LogCatcher.d(TAG, "seekTo ${target}ms")
     progress.positionMs = target
+    // Persist now: the 5 s poll only runs while playing, so a seek while
+    // paused would otherwise restore the pre-seek position after death.
+    queueStore.positionMs = target
     viewModelScope.launch {
         runCatching { updateDiscordPresence() }
             .onFailure { LogCatcher.w(TAG, "Discord presence failed", it) }
@@ -179,6 +182,9 @@ internal fun TunePlayerViewModel.skipToPrevious() {
 internal fun TunePlayerViewModel.togglePlayPause() {
     val player = controller ?: return
     if (player.isPlaying) {
+        // Persist the paused position now (see seekTo); the poll flush
+        // only runs while playing.
+        queueStore.positionMs = player.currentPosition.coerceAtLeast(0L)
         player.pause()
     } else {
         if (player.playbackState == Player.STATE_IDLE) {

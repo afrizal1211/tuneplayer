@@ -526,7 +526,6 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
         // The repository is Application-scoped. Closing it here killed the
         // shared HttpClient on every rotation, and the next search failed
         // with "Parent job is Completed".
-        super.onCleared()
     }
 
 

@@ -28,8 +28,6 @@
     <string name="action_repeat">Repeat</string>
     <string name="action_favorite">Favorite</string>
     <string name="action_back">Back</string>
-    <string name="action_next">Next</string>
-    <string name="action_previous">Previous</string>
     <string name="search_load_more">Load more results</string>
     <string name="search_loading_more">Loading more…</string>
     <string name="action_share">Share</string>
@@ -98,7 +96,10 @@
     <string name="action_delete_playlist">Delete playlist</string>
     <string name="action_rename_playlist">Rename</string>
     <string name="playlist_name_hint">Playlist name</string>
-    <string name="playlist_track_count">%1$d tracks</string>
+    <plurals name="playlist_track_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
     <string name="search_history_title">Recent searches</string>
     <string name="search_history_clear">Clear</string>
     <string name="action_toggle_layout">Toggle list/grid</string>
@@ -128,7 +129,10 @@
     <string name="library_unknown_album">Unknown album</string>
     <string name="library_unknown_artist">Unknown artist</string>
     <string name="library_unknown_folder">Unknown folder</string>
-    <string name="library_group_count">%1$d songs</string>
+    <plurals name="library_group_count">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
     <string name="settings_audio_effects">Audio effects</string>
     <string name="settings_enable_effects">Enable effects</string>
     <string name="settings_bass_boost">Bass boost</string>
@@ -142,8 +146,14 @@
     <string name="settings_backup">Backup</string>
     <string name="backup_export">Export backup</string>
     <string name="backup_import">Import backup</string>
-    <string name="backup_exported">Exported %1$d settings keys.</string>
-    <string name="backup_imported">Imported %1$d settings keys. Restart to apply everything.</string>
+    <plurals name="backup_exported">
+        <item quantity="one">Exported %1$d setting key.</item>
+        <item quantity="other">Exported %1$d settings keys.</item>
+    </plurals>
+    <plurals name="backup_imported">
+        <item quantity="one">Imported %1$d setting key. Restart to apply everything.</item>
+        <item quantity="other">Imported %1$d settings keys. Restart to apply everything.</item>
+    </plurals>
     <string name="backup_failed">Backup failed: %1$s</string>
     <string name="backup_export_title">tuneplayer-backup.json</string>
     <string name="action_search">Search</string>
@@ -171,7 +181,6 @@
     <string name="settings_automix_summary">Times each blend to the beat. Falls back to a plain blend when a track\'s tempo is unknown.</string>
     <string name="audio_bitrate_value">%1$d kbps</string>
     <string name="audio_sample_rate_value">%1$s kHz</string>
-    <string name="queue_badge_overflow">99+</string>
     <string name="search_empty_hint">Search for songs, albums, and artists.</string>
     <string name="settings_youtube_account">YouTube Music account</string>
     <string name="settings_youtube_connected">Connected</string>

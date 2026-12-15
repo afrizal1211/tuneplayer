@@ -49,7 +49,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build and test
-        run: .github/scripts/gradle-retry.sh ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
+        run: .github/scripts/gradle-retry.sh ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug --stacktrace
 
       # Gradle prints nothing about test counts on success, so a suite that
       # silently stopped running is indistinguishable from a green build.

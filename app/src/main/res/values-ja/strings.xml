@@ -29,8 +29,6 @@
     <string name="action_repeat">リピート</string>
     <string name="action_favorite">お気に入り</string>
     <string name="action_back">戻る</string>
-    <string name="action_next">次へ</string>
-    <string name="action_previous">前へ</string>
     <string name="search_load_more">さらに結果を読み込む</string>
     <string name="search_loading_more">読み込み中…</string>
     <string name="action_share">共有</string>
@@ -101,7 +99,10 @@
     <string name="action_delete_playlist">プレイリストを削除</string>
     <string name="action_rename_playlist">名前を変更</string>
     <string name="playlist_name_hint">プレイリスト名</string>
-    <string name="playlist_track_count">%1$d曲</string>
+    <plurals name="playlist_track_count">
+        <item quantity="one">%1$d曲</item>
+        <item quantity="other">%1$d曲</item>
+    </plurals>
     <string name="search_history_title">最近の検索</string>
     <string name="search_history_clear">消去</string>
     <string name="action_toggle_layout">リスト/グリッド切替</string>
@@ -130,7 +131,10 @@
     <string name="library_unknown_album">不明なアルバム</string>
     <string name="library_unknown_artist">不明なアーティスト</string>
     <string name="library_unknown_folder">不明なフォルダ</string>
-    <string name="library_group_count">%1$d曲</string>
+    <plurals name="library_group_count">
+        <item quantity="one">%1$d曲</item>
+        <item quantity="other">%1$d曲</item>
+    </plurals>
     <string name="settings_audio_effects">オーディオ効果</string>
     <string name="settings_enable_effects">効果を有効にする</string>
     <string name="settings_bass_boost">低音ブースト</string>
@@ -144,8 +148,14 @@
     <string name="settings_backup">バックアップ</string>
     <string name="backup_export">バックアップを書き出す</string>
     <string name="backup_import">バックアップを読み込む</string>
-    <string name="backup_exported">%1$d件の設定を書き出しました。</string>
-    <string name="backup_imported">%1$d件の設定を読み込みました。すべて反映するには再起動してください。</string>
+    <plurals name="backup_exported">
+        <item quantity="one">%1$d件の設定を書き出しました。</item>
+        <item quantity="other">%1$d件の設定を書き出しました。</item>
+    </plurals>
+    <plurals name="backup_imported">
+        <item quantity="one">%1$d件の設定を読み込みました。すべて反映するには再起動してください。</item>
+        <item quantity="other">%1$d件の設定を読み込みました。すべて反映するには再起動してください。</item>
+    </plurals>
     <string name="backup_failed">バックアップに失敗しました: %1$s</string>
     <string name="backup_export_title">tuneplayer-backup.json</string>
     <string name="action_search">検索</string>
@@ -168,7 +178,6 @@
     <string name="settings_skip_silence_summary">ポッドキャストやライブ録音の無音部分を飛ばします。</string>
     <string name="audio_bitrate_value">%1$d kbps</string>
     <string name="audio_sample_rate_value">%1$s kHz</string>
-    <string name="queue_badge_overflow">99+</string>
     <string name="search_empty_hint">曲、アルバム、アーティストを検索します。</string>
     <string name="settings_youtube_account">YouTube Music アカウント</string>
     <string name="settings_youtube_connected">接続済み</string>

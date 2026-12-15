@@ -38,7 +38,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -114,37 +116,50 @@ fun SettingsScreen(
     var backupStatus by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) {
-            BackupManager.export(context, uri)
-                .onSuccess { count ->
-                    backupStatus = resources.getString(R.string.backup_exported, count)
-                }
-                .onFailure { error ->
-                    backupStatus = resources.getString(
-                        R.string.backup_failed,
-                        error.message ?: error.javaClass.simpleName,
-                    )
-                }
+            scope.launch {
+                BackupManager.export(context, uri)
+                    .onSuccess { count ->
+                        backupStatus = resources.getQuantityString(
+                            R.plurals.backup_exported,
+                            count,
+                            count,
+                        )
+                    }
+                    .onFailure { error ->
+                        backupStatus = resources.getString(
+                            R.string.backup_failed,
+                            error.message ?: error.javaClass.simpleName,
+                        )
+                    }
+            }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            BackupManager.restore(context, uri)
-                .onSuccess { count ->
-                    onReloadFromStores()
-                    backupStatus = resources.getString(R.string.backup_imported, count)
-                }
-                .onFailure { error ->
-                    backupStatus = resources.getString(
-                        R.string.backup_failed,
-                        error.message ?: error.javaClass.simpleName,
-                    )
-                }
+            scope.launch {
+                BackupManager.restore(context, uri)
+                    .onSuccess { count ->
+                        onReloadFromStores()
+                        backupStatus = resources.getQuantityString(
+                            R.plurals.backup_imported,
+                            count,
+                            count,
+                        )
+                    }
+                    .onFailure { error ->
+                        backupStatus = resources.getString(
+                            R.string.backup_failed,
+                            error.message ?: error.javaClass.simpleName,
+                        )
+                    }
+            }
         }
     }
     Column(
