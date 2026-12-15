@@ -9,7 +9,22 @@ green; R8/lint green in CI.
 
 1. **R-8: LICENSE** — DONE. Added GPL-3.0 `LICENSE` (required by the
    GPL-3.0 `innertubex` dependency) and updated `README.md` license section
-   and description. Update `docs/IMPROVEMENT_ROADMAP.md` R-8 status to Done.
+   and description. Roadmap R-8 marked Done.
+2. **B1** — DONE. `CredentialVault.degraded` flag (recomputed from stored
+   prefixes on write/remove/init); `SettingsStore.credentialsDegraded`;
+   warning line in Settings under YouTube account
+   (`settings_credentials_degraded`, en + ja).
+3. **B2** — DONE. Legacy plaintext credential keys are now migrated on read
+   (`migrateLegacyPlaintext`) instead of waiting for the first write.
+4. **B6** — DONE (docs). Verified every FK child column in
+   `PlaylistEntities.kt` has `@ColumnInfo(index = true)`; R-2 closed as stale
+   in `TECHNICAL_AUDIT.md` §10.
+5. **B3** — DONE (code). `PlaybackServiceSmokeTest.crossfadeEnabledStillAdvancesQueue`
+   now also awaits `secondaryPlayerForTest() == null` after handoff; added
+   `PlaybackService.lastInstance` test hook.
+6. **B4/B5** — DONE (code). New `PlaybackPersistenceTest`: media notification
+   posted while playing; queue ids/index/position persisted to QueueStore.
+   Build running to verify compile + unit tests.
 
 ## 1. Next — bugs / hardening worth fixing soon
 
