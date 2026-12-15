@@ -94,11 +94,10 @@ folder grouping, no `dateModified` tracking, and no `ContentObserver`. On a
 **Trigger.** A user report of slow library load, or a request for folder
 browsing. Not worth pre-building.
 
-### R-8. Add `LICENSE` (S4)
+### R-8. Add `LICENSE` (S4) — **Done**
 
-The repository is public with no license, which means all-rights-reserved by
-default even though the code is readable. Choosing a license is the owner's
-decision.
+`LICENSE` is GPL-3.0, matching the innertubex dependency so the two can be
+distributed together. README license section and description updated.
 
 ## 7. Won't do
 

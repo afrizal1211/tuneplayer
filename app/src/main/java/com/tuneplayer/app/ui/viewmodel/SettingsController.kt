@@ -129,6 +129,7 @@ internal fun TunePlayerViewModel.reloadFromStores() {
         playlists = emptyList(),
         playlistTrackIds = emptyMap(),
         youtubeSignedIn = settings.youtubeCookie != null,
+        credentialsDegraded = settings.credentialsDegraded,
         youtubeAudioQuality = settings.youtubeAudioQuality,
         lyricsOffsetMs = settings.lyricsOffsetMs,
         discordRpcEnabled = settings.discordRpcEnabled,

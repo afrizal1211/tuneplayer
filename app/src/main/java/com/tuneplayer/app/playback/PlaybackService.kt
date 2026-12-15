@@ -263,6 +263,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        lastInstance = this
 
         // A previous service instance may have died without releasing its
         // effects. Start from a clean slate; sessions can be reused.
@@ -745,6 +746,16 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
+
+    /** Test hook: the crossfade peer, null once the handoff released it. */
+    internal fun secondaryPlayerForTest(): ExoPlayer? = secondaryPlayer
+
+    /** Test hook: the most recently created service instance. */
+    internal var lastInstance: PlaybackService? = null
+        private set
+
+    /** Test hook: the live session for assertions about the service instance. */
+    internal fun sessionForTest(): MediaSession? = mediaSession
 
     override fun onDestroy() {
         settingsStore.unregisterListener(audioSettingsListener)

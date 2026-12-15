@@ -177,6 +177,7 @@
     <string name="settings_youtube_connected">Connected</string>
     <string name="settings_youtube_not_connected">Not connected</string>
     <string name="settings_youtube_account_summary">Sign in to use your account for search and playback.</string>
+    <string name="settings_credentials_degraded">A stored credential could not be encrypted on this device and is saved unencrypted. Sign in again to re-encrypt it.</string>
     <string name="action_sign_in">Sign in</string>
     <string name="action_sign_out">Sign out</string>
     <string name="settings_audio_quality">Audio quality</string>

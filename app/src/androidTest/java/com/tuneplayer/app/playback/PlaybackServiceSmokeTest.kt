@@ -132,6 +132,11 @@ class PlaybackServiceSmokeTest {
                 currentMediaId == "crossfade-2"
             }
             assertEquals("crossfade-2", currentMediaId)
+            // After the handoff the secondary player must be released, not
+            // left running alongside the primary.
+            await("secondary player released after handoff", timeoutMs = 10_000) {
+                serviceRef()?.secondaryPlayerForTest() == null
+            }
         } finally {
             onMain {
                 settings.crossfadeEnabled = false
@@ -140,6 +145,9 @@ class PlaybackServiceSmokeTest {
             trackFile.delete()
         }
     }
+
+    /** The running service instance, for assertions on state the controller does not expose. */
+    private fun serviceRef(): PlaybackService? = PlaybackService.lastInstance
 
     /** Runs [block] on the main thread, rethrowing whatever it threw. */
     private fun onMain(block: () -> Unit) {

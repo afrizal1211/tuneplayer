@@ -92,6 +92,31 @@ class CredentialVaultTest {
     }
 
     @Test
+    fun plaintextFallbackSetsDegradedFlag() {
+        prefs().edit().putString(KEY, "plain:some-secret").apply()
+        val reloaded = CredentialVault(ApplicationProvider.getApplicationContext())
+        assertTrue(reloaded.degraded)
+        reloaded.remove(KEY)
+        assertFalse(reloaded.degraded)
+    }
+
+    @Test
+    fun legacyPlaintextIsMigratedToVaultAndRemovedFromPrefsOnRead() {
+        val settings = SettingsStore(ApplicationProvider.getApplicationContext())
+        val legacyPrefs = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("tuneplayer_settings", android.content.Context.MODE_PRIVATE)
+        legacyPrefs.edit().putString("youtube_cookie", "legacy-cookie").apply()
+
+        assertEquals("legacy-cookie", settings.youtubeCookie)
+        // The read migrated the value: plaintext copy gone, vault holds it.
+        assertFalse(legacyPrefs.contains("youtube_cookie"))
+        assertEquals("legacy-cookie", settings.youtubeCookie)
+
+        settings.clearYouTubeSession()
+        assertNull(settings.youtubeCookie)
+    }
+
+    @Test
     fun sessionIdentitySurvivesTheVault() {
         val settings = SettingsStore(ApplicationProvider.getApplicationContext())
         settings.youtubeDataSyncId = "CgsI-sync-id"

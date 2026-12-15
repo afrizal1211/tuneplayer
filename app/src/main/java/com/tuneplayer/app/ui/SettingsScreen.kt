@@ -76,6 +76,7 @@ fun SettingsScreen(
     eqBandRange: IntRange?,
     eqPreset: Int,
     youtubeSignedIn: Boolean,
+    credentialsDegraded: Boolean,
     youtubeAudioQuality: YouTubeAudioQuality,
     onThemeChange: (AppTheme) -> Unit,
     onEqualizerChange: (Boolean, Int, Int) -> Unit,
@@ -227,6 +228,14 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
         SettingsSectionTitle(stringResource(R.string.settings_youtube_account))
+        if (credentialsDegraded) {
+            Text(
+                text = stringResource(R.string.settings_credentials_degraded),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
