@@ -1,8 +1,9 @@
 # TunePlayer
 
-An Android music player that combines your local library with YouTube Music
-streaming in one queue. Local files, downloads, and streams share playlists,
-history, and playback state.
+An open-source Android music player that combines your local library with
+YouTube Music streaming in one queue. Local files, downloads, and streams
+share playlists, history, and playback state — one app, one queue, fully
+on-device and ad-free.
 
 ## Features
 
@@ -75,5 +76,12 @@ roadmap, technical audit, and release notes live in
 
 ## License
 
-No license file yet — all rights reserved until the repository owner chooses
-one.
+[GPL-3.0](LICENSE) — see [LICENSE](LICENSE) for the full text.
+
+TunePlayer is licensed under the GNU General Public License v3.0, the same
+license as its InnerTube dependency
+[innertubex](https://github.com/MetrolistGroup/innertubex), so the two can be
+distributed together without a licensing conflict. In short: you may use,
+study, modify, and distribute this app and your modified versions freely,
+provided you share the source under the same license and keep copyright
+notices intact.
