@@ -19,4 +19,9 @@ data class Track(
      * under a different videoId. Queue building prefers the audio cut.
      */
     val isVideo: Boolean = false,
+    /**
+     * Library folder label for local tracks (relative path tail, e.g. "Music").
+     * Null for downloads, streams, and tracks resolved from Room.
+     */
+    val folder: String? = null,
 )

@@ -10,7 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -159,8 +163,6 @@ data class TunePlayerUiState(
     val lyricsOffsetMs: Long = 0L,
     val lyricsSource: LyricsSource? = null,
     val downloadedTracks: List<Track> = emptyList(),
-    val downloadProgress: Map<String, Float> = emptyMap(),
-    val downloadTotalBytes: Long = 0L,
     val discordRpcEnabled: Boolean = false,
     val discordTokenSaved: Boolean = false,
     val discordConnected: Boolean = false,
@@ -207,6 +209,22 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
     internal var lyricsTrackId: String? = null
     internal var localLoadCompleted = false
     internal var knownDownloadErrors: Set<String> = emptySet()
+    /** Download ids at the last collector pass; gates list/history refreshes. */
+    internal var knownDownloadIds: Set<String> = emptySet()
+    /** Debounces EQ slider persists; see setEqBand. */
+    internal var eqPersistJob: Job? = null
+    /** Play count for periodic event-table pruning; see recordHistory. */
+    internal var eventInsertCounter = 0
+    // Lyric-row cache; see lyric computation in startPositionPolling.
+    internal var lyricRowsCacheLines: List<LyricsLine>? = null
+    internal var lyricRowsCacheIndex: Int = Int.MIN_VALUE
+    internal var lyricRowsCacheOffsetMs: Long = Long.MIN_VALUE
+    internal var lyricRowsCache: List<Int> = emptyList()
+    internal var mediaObserver: ContentObserver? = null
+    internal val mediaChangeHandler = Handler(Looper.getMainLooper())
+    internal val mediaChangeRunnable = Runnable {
+        if (localLoadCompleted) loadLocalMusic()
+    }
 
     /** Buffering hold state for Discord presence; null when nothing is held. */
     internal var discordHold: ActiveHoldState? = null
@@ -219,6 +237,9 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Position and duration, separate so the 4 Hz poll does not copy uiState. */
     val progress = PlaybackProgress()
+
+    /** Download progress, separate so download ticks do not copy uiState. */
+    val downloadProgressState = DownloadProgressState()
 
     internal val controllerFuture = MediaController.Builder(
         application,
@@ -256,32 +277,62 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             youtubeAudioQuality = app.settingsStore.youtubeAudioQuality,
             lyricsOffsetMs = app.settingsStore.lyricsOffsetMs,
             downloadedTracks = app.offlineDownloadManager.downloadedTracks(),
-            downloadProgress = offlineState.progress,
-            downloadTotalBytes = app.offlineDownloadManager.totalBytes(),
             discordRpcEnabled = app.settingsStore.discordRpcEnabled,
             discordTokenSaved = app.settingsStore.discordToken != null,
             discordShowWhenPaused = app.settingsStore.discordShowWhenPaused,
         )
         knownDownloadErrors = offlineState.errors.keys
+        knownDownloadIds = offlineState.downloads.keys
+        downloadProgressState.progress = offlineState.progress
+        downloadProgressState.totalBytes = app.offlineDownloadManager.totalBytes()
+        // External library changes (files synced, deleted, retagged) refresh
+        // the local list without a manual pull. Registration fails softly
+        // without the audio permission; the library empty state asks for it.
+        val observer = object : ContentObserver(mediaChangeHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                mediaChangeHandler.removeCallbacks(mediaChangeRunnable)
+                mediaChangeHandler.postDelayed(mediaChangeRunnable, MEDIA_CHANGE_DEBOUNCE_MS)
+            }
+        }
+        mediaObserver = observer
+        runCatching {
+            app.contentResolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer,
+            )
+        }.onFailure { LogCatcher.w(TAG, "media observer registration failed", it) }
         loadFavoriteIds()
         loadSearchHistory()
         refreshPlaylists()
         viewModelScope.launch {
             app.offlineDownloadManager.state.collect { downloads ->
+                // Progress ticks land in the holder only. The downloaded list,
+                // total size, history, and queue restore depend solely on the
+                // id set, so they refresh when a download starts/finishes,
+                // not several times a second.
+                downloadProgressState.progress = downloads.progress
                 val newErrors = downloads.errors.keys - knownDownloadErrors
                 knownDownloadErrors = downloads.errors.keys
+                val idsChanged = downloads.downloads.keys != knownDownloadIds
+                if (idsChanged) {
+                    knownDownloadIds = downloads.downloads.keys
+                    downloadProgressState.totalBytes = app.offlineDownloadManager.totalBytes()
+                }
                 uiState = uiState.copy(
-                    downloadedTracks = app.offlineDownloadManager.downloadedTracks(),
-                    downloadProgress = downloads.progress,
-                    downloadTotalBytes = app.offlineDownloadManager.totalBytes(),
+                    downloadedTracks = if (idsChanged) {
+                        app.offlineDownloadManager.downloadedTracks()
+                    } else {
+                        uiState.downloadedTracks
+                    },
                     error = if (newErrors.isNotEmpty()) {
                         app.getString(R.string.download_failed)
                     } else {
                         uiState.error
                     },
                 )
-                refreshHistoryTracks()
-                maybeRestoreQueue()
+                if (idsChanged) {
+                    refreshHistoryTracks()
+                    maybeRestoreQueue()
+                }
             }
         }
         viewModelScope.launch {
@@ -365,11 +416,42 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
     internal var playedTimeAccumulatorMs = 0L
 
 
+    // Cache for visibleLocalTracks: the getter runs during composition, and
+    // filtering/sorting the whole library on every recomposition stalls the
+    // UI thread once the library grows. Keyed by list identity plus inputs.
+    private var visibleCacheSource: List<Track>? = null
+    private var visibleCacheSourceSize: Int = -1
+    private var visibleCacheQuery: String? = null
+    private var visibleCacheSort: LibrarySort? = null
+    private var visibleCacheDescending: Boolean = false
+    private var visibleCacheResult: List<Track> = emptyList()
+
     /** Local library as the user wants it: filtered, then sorted. */
     val visibleLocalTracks: List<Track>
-        get() = uiState.localTracks
-            .filter { it.matchesQuery(uiState.libraryQuery) }
-            .applySort(uiState.librarySort, uiState.librarySortDescending)
+        get() {
+            val source = uiState.localTracks
+            val query = uiState.libraryQuery
+            val sort = uiState.librarySort
+            val descending = uiState.librarySortDescending
+            if (visibleCacheSource === source &&
+                visibleCacheSourceSize == source.size &&
+                visibleCacheQuery == query &&
+                visibleCacheSort == sort &&
+                visibleCacheDescending == descending
+            ) {
+                return visibleCacheResult
+            }
+            val result = source
+                .filter { it.matchesQuery(query) }
+                .applySort(sort, descending)
+            visibleCacheSource = source
+            visibleCacheSourceSize = source.size
+            visibleCacheQuery = query
+            visibleCacheSort = sort
+            visibleCacheDescending = descending
+            visibleCacheResult = result
+            return result
+        }
 
 
     internal var sleepTimerJob: kotlinx.coroutines.Job? = null
@@ -416,11 +498,25 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
 
         /** Flush accumulated play time to Room this often. */
         const val PLAY_TIME_FLUSH_MS = 15_000L
+
+        /** Coalesces bursts of MediaStore change notifications into one rescan. */
+        const val MEDIA_CHANGE_DEBOUNCE_MS = 1_500L
         const val MAX_DISCORD_TEXT = 128
     }
 
     override fun onCleared() {
         positionPollJob?.cancel()
+        // Flush a debounced EQ edit before the scope dies, or the last tweak
+        // of a drag would be lost when the ViewModel is cleared mid-debounce.
+        eqPersistJob?.cancel()
+        if (uiState.eqBands.isNotEmpty()) {
+            app.settingsStore.eqBands = uiState.eqBands
+            app.settingsStore.eqPreset = uiState.eqPreset
+        }
+        mediaObserver?.let { observer ->
+            runCatching { app.contentResolver.unregisterContentObserver(observer) }
+        }
+        mediaChangeHandler.removeCallbacks(mediaChangeRunnable)
         sleepTimerJob?.cancel()
         controller?.release()
         MediaController.releaseFuture(controllerFuture)

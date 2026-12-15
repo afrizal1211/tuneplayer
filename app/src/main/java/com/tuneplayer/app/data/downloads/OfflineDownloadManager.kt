@@ -23,11 +23,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import com.metrolist.innertubex.extraction.StreamResolveException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 /** A completed audio file plus the metadata needed to play it again offline. */
 data class DownloadedTrack(
@@ -45,6 +50,27 @@ data class OfflineDownloadsState(
 ) {
     val downloadedIds: Set<String>
         get() = downloads.keys
+}
+
+/**
+ * Whether a failed download attempt is worth repeating from zero.
+ *
+ * Retries restart the transfer (signed URLs make HTTP resume unsafe), so
+ * only transient failures qualify: I/O errors, rate limits, server errors,
+ * truncated bodies, and network-class resolve failures. Permanent answers
+ * (403/404, age gates, unavailable videos) fail immediately.
+ */
+internal fun isRetryableDownloadError(error: Exception): Boolean = when (error) {
+    is CancellationException -> false
+    is IOException -> true
+    is StreamResolveException ->
+        error.reason == StreamResolveException.Reason.NETWORK
+    else -> {
+        val message = error.message.orEmpty()
+        message.contains("HTTP 429") ||
+            Regex("HTTP 5\\d\\d").containsMatchIn(message) ||
+            message.startsWith("Incomplete download")
+    }
 }
 
 /**
@@ -71,6 +97,9 @@ class OfflineDownloadManager(
     }
     private val jobs = mutableMapOf<String, Job>()
 
+    /** Bounds parallel transfers; queued downloads wait for a free slot. */
+    private val downloadSemaphore = Semaphore(MAX_PARALLEL_DOWNLOADS)
+
     private val downloadsDir: File
         get() = File(
             appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: appContext.filesDir,
@@ -89,13 +118,23 @@ class OfflineDownloadManager(
             _state.value = _state.value.copy(downloads = valid)
             persist(valid)
         }
+        // A part file only exists while its job runs, and no job survives
+        // process death: any .part found at startup is an orphaned partial
+        // download whose retry would restart from zero anyway.
+        runCatching {
+            downloadsDir.listFiles()?.forEach { file ->
+                if (file.name.endsWith(PART_SUFFIX)) file.delete()
+            }
+        }
     }
 
     fun download(track: Track, quality: YouTubeAudioQuality) {
         if (track.isLocal || track.videoId.isNullOrBlank()) return
         synchronized(jobs) {
             if (_state.value.downloads.containsKey(track.id) || jobs.containsKey(track.id)) return
-            val job = scope.launch { performDownload(track, quality) }
+            val job = scope.launch {
+                downloadSemaphore.withPermit { performDownload(track, quality) }
+            }
             jobs[track.id] = job
             job.invokeOnCompletion {
                 synchronized(jobs) {
@@ -152,6 +191,33 @@ class OfflineDownloadManager(
     fun totalBytes(): Long = _state.value.downloads.values.sumOf { it.sizeBytes }
 
     private suspend fun performDownload(track: Track, quality: YouTubeAudioQuality) {
+        var lastError: Exception? = null
+        for (attempt in 0..MAX_DOWNLOAD_RETRIES) {
+            try {
+                performDownloadAttempt(track, quality)
+                return
+            } catch (cancelled: CancellationException) {
+                setProgress(track.id, null)
+                throw cancelled
+            } catch (error: Exception) {
+                lastError = error
+                if (attempt == MAX_DOWNLOAD_RETRIES || !isRetryableDownloadError(error)) break
+                // 1s, 2s: long enough for a dropped connection to recover,
+                // short enough that a queued track still starts promptly.
+                delay(1_000L shl attempt)
+            }
+        }
+        val failure = lastError ?: return
+        LogCatcher.e(TAG, "download failed for ${track.id}", failure)
+        setProgress(track.id, null)
+        synchronized(this) {
+            _state.value = _state.value.copy(
+                errors = _state.value.errors + (track.id to (failure.message ?: "download failed")),
+            )
+        }
+    }
+
+    private suspend fun performDownloadAttempt(track: Track, quality: YouTubeAudioQuality) {
         val videoId = track.videoId ?: return
         setProgress(track.id, 0f)
         var tempFile: File? = null
@@ -241,13 +307,8 @@ class OfflineDownloadManager(
             throw cancelled
         } catch (error: Exception) {
             tempFile?.delete()
-            LogCatcher.e(TAG, "download failed for ${track.id}", error)
-            synchronized(this) {
-                _state.value = _state.value.copy(
-                    progress = _state.value.progress - track.id,
-                    errors = _state.value.errors + (track.id to (error.message ?: "download failed")),
-                )
-            }
+            // The retry wrapper decides whether this surfaces as an error.
+            throw error
         }
     }
 
@@ -336,5 +397,8 @@ class OfflineDownloadManager(
         const val DIRECTORY = "downloads"
         const val DOWNLOAD_BUFFER_BYTES = 64 * 1024
         const val PROGRESS_INTERVAL_MS = 150L
+        const val PART_SUFFIX = ".part"
+        const val MAX_PARALLEL_DOWNLOADS = 3
+        const val MAX_DOWNLOAD_RETRIES = 2
     }
 }

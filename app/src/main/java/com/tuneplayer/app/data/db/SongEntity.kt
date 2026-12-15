@@ -28,6 +28,8 @@ data class SongEntity(
     @ColumnInfo(defaultValue = "0") val inLibrary: Boolean = false,
     @ColumnInfo(defaultValue = "0") val dateAdded: Long = 0L,
     @ColumnInfo(defaultValue = "0") val playTime: Long = 0L,
+    /** Last heard position for explicit replays; 0 = play from the start. */
+    @ColumnInfo(defaultValue = "0") val resumePositionMs: Long = 0L,
 ) {
     companion object {
         fun fromTrack(track: com.tuneplayer.app.data.model.Track): SongEntity =

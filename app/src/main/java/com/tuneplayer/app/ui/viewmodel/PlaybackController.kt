@@ -26,6 +26,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.TAG
 
+/** Positions within this far of either track end count as the start. */
+private const val RESUME_END_MARGIN_MS = 5_000L
+
+/** Plays between event-table prunes; see recordHistory. */
+private const val EVENT_PRUNE_EVERY_PLAYS = 100
+
 internal fun TunePlayerViewModel.startPositionPolling() {
     positionPollJob?.cancel()
     positionPollJob = viewModelScope.launch {
@@ -60,9 +66,18 @@ internal fun TunePlayerViewModel.startPositionPolling() {
                     if (playedTimeAccumulatorMs >= TunePlayerViewModel.PLAY_TIME_FLUSH_MS) {
                         val delta = playedTimeAccumulatorMs
                         playedTimeAccumulatorMs = 0L
+                        // The resume point rides the same flush; a track
+                        // within the end margin resets to its start instead.
+                        val resumeMs = progress.positionMs.takeUnless {
+                            progress.durationMs > 0 &&
+                                it >= progress.durationMs - RESUME_END_MARGIN_MS
+                        } ?: 0L
                         viewModelScope.launch {
-                            runCatching { app.database.dao().addPlayTime(track.id, delta) }
-                                .onFailure { LogCatcher.w(TAG, "addPlayTime failed", it) }
+                            runCatching {
+                                val dao = app.database.dao()
+                                dao.addPlayTime(track.id, delta)
+                                dao.setResumePosition(track.id, resumeMs)
+                            }.onFailure { LogCatcher.w(TAG, "stats flush failed", it) }
                         }
                     }
                 }
@@ -77,7 +92,28 @@ internal fun TunePlayerViewModel.startPositionPolling() {
                     } else {
                         -1
                     }
-                    val rows = activeLyricRows(lines, position)
+                    // Recomputing rows scans every line up to the active one,
+                    // four times a second. They only change on a line change,
+                    // an offset change, or when an overlapping line's end
+                    // passes, so cache between those events.
+                    val rowsStale = lyricRowsCacheLines !== lines ||
+                        lyricRowsCacheIndex != idx ||
+                        lyricRowsCacheOffsetMs != uiState.lyricsOffsetMs ||
+                        lyricRowsCache.any { row ->
+                            row != idx && lines.getOrNull(row)?.let { line ->
+                                line.hasKnownEnd && position >= line.endMs
+                            } == true
+                        }
+                    val rows = if (rowsStale) {
+                        activeLyricRows(lines, position).also { computed ->
+                            lyricRowsCacheLines = lines
+                            lyricRowsCacheIndex = idx
+                            lyricRowsCacheOffsetMs = uiState.lyricsOffsetMs
+                            lyricRowsCache = computed
+                        }
+                    } else {
+                        lyricRowsCache
+                    }
                     if (idx != uiState.activeLyricIndex || rows != uiState.activeLyricRows) {
                         uiState = uiState.copy(
                             activeLyricIndex = idx,
@@ -184,15 +220,18 @@ internal fun TunePlayerViewModel.play(track: Track) {
             .takeIf { it >= 0 } ?: seeded.lastIndex
         uiState = uiState.copy(playbackQueue = seeded, queueIndex = index)
         pushQueueToPlayer(seeded, index)
-        startTrack(track)
+        startTrack(track, applySavedPosition = true)
     }
 }
 
 /** Adds [track] to the queue and points [TunePlayerUiState.queueIndex] at it. */
-internal suspend fun TunePlayerViewModel.startTrack(track: Track) {
+internal suspend fun TunePlayerViewModel.startTrack(
+    track: Track,
+    applySavedPosition: Boolean = false,
+) {
     val offlineUri = app.offlineDownloadManager.localUri(track.id)
     if (offlineUri != null) {
-        playResolved(track, offlineUri, null, null)
+        playResolved(track, offlineUri, null, null, applySavedPosition)
         return
     }
     if (track.isLocal) {
@@ -201,7 +240,7 @@ internal suspend fun TunePlayerViewModel.startTrack(track: Track) {
             uiState = uiState.copy(error = app.getString(R.string.error_no_audio_uri))
             return
         }
-        playResolved(track, mediaUri, null, null)
+        playResolved(track, mediaUri, null, null, applySavedPosition)
     } else {
         val videoId = track.videoId
         if (videoId == null) {
@@ -218,6 +257,7 @@ internal suspend fun TunePlayerViewModel.startTrack(track: Track) {
                 uri = audio.url,
                 mimeType = audio.mimeType,
                 info = AudioInfo(codec = audio.codec),
+                applySavedPosition = applySavedPosition,
             )
             // Do not delay playback for a metadata request. Fill in the
             // estimated bitrate if the player did not report one.
@@ -315,6 +355,7 @@ internal fun TunePlayerViewModel.playResolved(
     uri: String,
     mimeType: String?,
     info: AudioInfo?,
+    applySavedPosition: Boolean = false,
 ) {
     val player = controller
     if (player == null) {
@@ -351,6 +392,24 @@ internal fun TunePlayerViewModel.playResolved(
     prefetchLyrics(track)
     prefetchNextQueueEntry()
     publishWidgetState()
+    if (applySavedPosition) {
+        // Explicit taps resume where this track left off; queue advance and
+        // queue restore keep their own starting points. The lookup runs
+        // after prepare/play, and the guard drops it if the user already
+        // moved to another track.
+        viewModelScope.launch {
+            val resumeMs = runCatching { app.database.dao().song(track.id)?.resumePositionMs }
+                .getOrNull() ?: 0L
+            val durationMs = track.durationMs
+            if (resumeMs > RESUME_END_MARGIN_MS &&
+                uiState.currentTrack?.id == track.id &&
+                (durationMs <= 0L || resumeMs < durationMs - RESUME_END_MARGIN_MS)
+            ) {
+                player.seekTo(resumeMs)
+                progress.positionMs = resumeMs
+            }
+        }
+    }
 }
 
 /**
@@ -441,6 +500,12 @@ internal fun TunePlayerViewModel.recordHistory(track: Track) {
             )
             val today = java.time.LocalDate.now()
             dao.incrementPlayCount(track.id, today.year, today.monthValue)
+            // The migration capped the log once; runtime plays prune it
+            // periodically so the table stays bounded on every install.
+            eventInsertCounter++
+            if (eventInsertCounter % EVENT_PRUNE_EVERY_PLAYS == 0) {
+                dao.pruneEvents()
+            }
         }.onFailure { LogCatcher.e(TAG, "recordHistory db write failed", it) }
     }
     // Cheap: history is capped at 100 ids, and the tab must not go stale.

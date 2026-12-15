@@ -226,18 +226,20 @@ internal fun LibraryScreen(
     }
 }
 
-internal enum class LibraryGrouping { Songs, Albums, Artists }
+internal enum class LibraryGrouping { Songs, Albums, Artists, Folders }
 
 internal fun LibraryGrouping.labelRes(): Int = when (this) {
     LibraryGrouping.Songs -> R.string.library_group_songs
     LibraryGrouping.Albums -> R.string.library_group_albums
     LibraryGrouping.Artists -> R.string.library_group_artists
+    LibraryGrouping.Folders -> R.string.library_group_folders
 }
 
 internal fun Track.groupKey(grouping: LibraryGrouping, unknown: String): String = when (grouping) {
     LibraryGrouping.Albums -> album?.takeIf { it.isNotBlank() } ?: unknown
     LibraryGrouping.Artists -> artist.takeIf { it.isNotBlank() } ?: unknown
     LibraryGrouping.Songs -> id
+    LibraryGrouping.Folders -> folder?.takeIf { it.isNotBlank() } ?: unknown
 }
 
 @Composable
@@ -252,10 +254,10 @@ internal fun GroupedTrackList(
     listState: LazyListState? = null,
 ) {
     val unknown = stringResource(
-        if (grouping == LibraryGrouping.Albums) {
-            R.string.library_unknown_album
-        } else {
-            R.string.library_unknown_artist
+        when (grouping) {
+            LibraryGrouping.Albums -> R.string.library_unknown_album
+            LibraryGrouping.Folders -> R.string.library_unknown_folder
+            else -> R.string.library_unknown_artist
         },
     )
     val groups = remember(tracks, grouping, unknown) {

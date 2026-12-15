@@ -2,13 +2,18 @@ package com.tuneplayer.app.data.local
 
 import android.content.ContentUris
 import android.content.Context
-import android.net.Uri
 import android.provider.MediaStore
 import com.tuneplayer.app.data.model.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class LocalMusicRepository(private val context: Context) {
+
+    /** Last loaded track per MediaStore id, keyed with its modification time. */
+    private data class CachedTrack(val dateModified: Long, val track: Track)
+
+    private val cacheLock = Any()
+    private var cache: Map<Long, CachedTrack> = emptyMap()
 
     suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
         val tracks = mutableListOf<Track>()
@@ -20,9 +25,18 @@ class LocalMusicRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.RELATIVE_PATH,
+            MediaStore.Audio.Media.DATA,
         )
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+
+        // Reuse the Track instance for rows MediaStore reports unchanged, so a
+        // refresh over a large library only allocates for new/edited files.
+        // The query itself still runs in full: it is what notices deletions.
+        val previous = synchronized(cacheLock) { cache }
+        val refreshed = mutableMapOf<Long, CachedTrack>()
 
         runCatching {
             context.contentResolver.query(collection, projection, selection, null, sortOrder)?.use { cursor ->
@@ -32,25 +46,55 @@ class LocalMusicRepository(private val context: Context) {
                 val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+                // RELATIVE_PATH exists only on API 29+; getColumnIndex (not the
+                // OrThrow form) returns -1 there below, and DATA is the fallback.
+                val relativePathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idColumn)
-                    val albumId = cursor.getLong(albumIdColumn)
-                    tracks += Track(
+                    val dateModified = cursor.getLong(modifiedColumn)
+                    val cached = previous[id]?.takeIf { it.dateModified == dateModified }
+                    val track = cached?.track ?: Track(
                         id = "local:$id",
                         title = cursor.getString(titleColumn) ?: "Unknown title",
                         artist = cursor.getString(artistColumn) ?: "Unknown artist",
                         album = cursor.getString(albumColumn),
                         durationMs = cursor.getLong(durationColumn),
                         artworkUri = ContentUris
-                            .withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+                            .withAppendedId(
+                                MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+                                cursor.getLong(albumIdColumn),
+                            )
                             .toString(),
                         mediaUri = ContentUris.withAppendedId(collection, id).toString(),
                         isLocal = true,
+                        folder = folderLabel(cursor, relativePathColumn, dataColumn),
                     )
+                    refreshed[id] = CachedTrack(dateModified, track)
+                    tracks += track
                 }
+                synchronized(cacheLock) { cache = refreshed }
             }
         }
         tracks
+    }
+
+    /** Display label for the grouping header: relative folder tail, else parent dir name. */
+    private fun folderLabel(
+        cursor: android.database.Cursor,
+        relativePathColumn: Int,
+        dataColumn: Int,
+    ): String? = when {
+        relativePathColumn >= 0 -> cursor.getString(relativePathColumn)
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.isNotEmpty() }
+        dataColumn >= 0 -> cursor.getString(dataColumn)
+            ?.substringBeforeLast('/')
+            ?.substringAfterLast('/')
+            ?.takeIf { it.isNotEmpty() }
+        else -> null
     }
 }

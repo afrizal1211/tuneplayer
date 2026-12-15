@@ -10,6 +10,12 @@ import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.TAG
 import com.tuneplayer.app.ui.AudioEffects
 import com.tuneplayer.app.ui.EqPresets
 import com.tuneplayer.app.ui.ThemeController
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Trailing-edge debounce for EQ slider persists; see setEqBand. */
+private const val EQ_PERSIST_DEBOUNCE_MS = 200L
 
 internal fun TunePlayerViewModel.setKeepScreenOn(enabled: Boolean) {
     app.settingsStore.keepScreenOn = enabled
@@ -213,9 +219,16 @@ internal fun TunePlayerViewModel.setEqBand(index: Int, levelMb: Int) {
     val levels = uiState.eqBands.toMutableList()
     while (levels.size <= index) levels += 0
     levels[index] = clamped
-    app.settingsStore.eqBands = levels
-    app.settingsStore.eqPreset = -1
     uiState = uiState.copy(eqBands = levels, eqPreset = -1)
+    // Persisting on every slider step also reapplies every band in the
+    // service through the prefs listener. Debounce the write; onCleared
+    // flushes a pending edit so a mid-drag exit cannot lose it.
+    eqPersistJob?.cancel()
+    eqPersistJob = viewModelScope.launch {
+        delay(EQ_PERSIST_DEBOUNCE_MS)
+        app.settingsStore.eqBands = levels
+        app.settingsStore.eqPreset = -1
+    }
 }
 
 /** Applies a preset shape, resampled onto however many bands the device has. */

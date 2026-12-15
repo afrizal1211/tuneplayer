@@ -15,7 +15,7 @@ import androidx.room.TypeConverters
         SearchHistoryEntity::class,
         EventEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -33,7 +33,7 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
                     TunePlayerDatabase::class.java,
                     "tuneplayer.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build().also { instance = it }
             }
 
@@ -42,6 +42,21 @@ abstract class TunePlayerDatabase : androidx.room.RoomDatabase() {
          * Room auto-creates the new indices during migration; the prune
          * keeps old installs from carrying an ever-growing event table.
          */
+        /**
+         * v5: per-track resume position.
+         *
+         * `song.resumePositionMs` remembers where an explicit replay should
+         * start. It is a measured column like `playTime`: descriptive
+         * refreshes never touch it.
+         */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE song ADD COLUMN resumePositionMs INTEGER NOT NULL DEFAULT 0",
+                )
+            }
+        }
+
         /**
          * v4: drop the `format` and `lyrics` tables.
          *

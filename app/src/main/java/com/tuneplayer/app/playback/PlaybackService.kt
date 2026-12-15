@@ -8,6 +8,9 @@ import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -146,6 +149,69 @@ class PlaybackService : MediaSessionService() {
     private val audioSettingsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyAudioSettings() }
 
+    /**
+     * Lets the system (media button, Android Auto) resume the saved queue
+     * after this process died, without opening the UI first. Items are
+     * rebuilt from QueueStore ids resolved against downloads and Room;
+     * unresolved remote entries are skipped rather than queued broken.
+     */
+    private val sessionCallback = object : MediaSession.Callback() {
+        override fun onPlaybackResumption(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val future = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            scope.launch {
+                runCatching { buildResumptionItems() }
+                    .onSuccess { items ->
+                        if (!future.isDone) future.set(items)
+                    }
+                    .onFailure { error ->
+                        if (!future.isDone) future.setException(error)
+                    }
+            }
+            return future
+        }
+    }
+
+    private suspend fun buildResumptionItems(): MediaSession.MediaItemsWithStartPosition {
+        val empty = MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+        val app = application as TunePlayerApp
+        val ids = app.queueStore.ids
+        if (ids.isEmpty()) return empty
+        val savedIndex = app.queueStore.index.coerceIn(0, ids.lastIndex)
+        val savedPosition = app.queueStore.positionMs.coerceAtLeast(0L)
+        val songs = runCatching { app.database.dao().songsByIds(ids) }
+            .getOrDefault(emptyList())
+            .associateBy { it.id }
+        val items = ids.mapNotNull { id ->
+            val uri = app.offlineDownloadManager.localUri(id)
+                ?: songs[id]?.mediaUri?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val song = songs[id]
+            MediaItem.Builder()
+                .setMediaId(id)
+                .setUri(uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song?.title?.takeIf { it.isNotBlank() } ?: id)
+                        .setArtist(song?.artist?.takeIf { it.isNotBlank() })
+                        .setAlbumTitle(song?.album?.takeIf { it.isNotBlank() })
+                        .setArtworkUri(
+                            song?.artworkUri?.takeIf { it.isNotBlank() }?.let(Uri::parse),
+                        )
+                        .build(),
+                )
+                .build()
+        }
+        if (items.isEmpty()) return empty
+        val startIndex = items.indexOfFirst { it.mediaId == ids[savedIndex] }
+            .takeIf { it >= 0 } ?: 0
+        val startPosition =
+            if (items[startIndex].mediaId == ids[savedIndex]) savedPosition else 0L
+        return MediaSession.MediaItemsWithStartPosition(items, startIndex, startPosition)
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             applyAudioSettings()
@@ -210,6 +276,9 @@ class PlaybackService : MediaSessionService() {
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // Keeps the CPU/network awake during screen-off streaming so a
+            // sleeping device cannot stall playback mid-track.
+            .setWakeMode(C.WAKE_LOCK_NETWORK)
             .build()
 
         this.player = player
@@ -218,6 +287,7 @@ class PlaybackService : MediaSessionService() {
         applyAudioSettings()
 
         mediaSession = MediaSession.Builder(this, player)
+            .setCallback(sessionCallback)
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,

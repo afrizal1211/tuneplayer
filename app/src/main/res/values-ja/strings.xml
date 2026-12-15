@@ -126,8 +126,10 @@
     <string name="library_group_songs">曲</string>
     <string name="library_group_albums">アルバム</string>
     <string name="library_group_artists">アーティスト</string>
+    <string name="library_group_folders">フォルダ</string>
     <string name="library_unknown_album">不明なアルバム</string>
     <string name="library_unknown_artist">不明なアーティスト</string>
+    <string name="library_unknown_folder">不明なフォルダ</string>
     <string name="library_group_count">%1$d曲</string>
     <string name="settings_audio_effects">オーディオ効果</string>
     <string name="settings_enable_effects">効果を有効にする</string>

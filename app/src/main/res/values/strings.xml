@@ -124,8 +124,10 @@
     <string name="library_group_songs">Songs</string>
     <string name="library_group_albums">Albums</string>
     <string name="library_group_artists">Artists</string>
+    <string name="library_group_folders">Folders</string>
     <string name="library_unknown_album">Unknown album</string>
     <string name="library_unknown_artist">Unknown artist</string>
+    <string name="library_unknown_folder">Unknown folder</string>
     <string name="library_group_count">%1$d songs</string>
     <string name="settings_audio_effects">Audio effects</string>
     <string name="settings_enable_effects">Enable effects</string>
