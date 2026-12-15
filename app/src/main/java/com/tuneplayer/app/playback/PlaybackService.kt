@@ -434,11 +434,21 @@ class PlaybackService : MediaSessionService() {
             val triggerAt = duration - blendMs - CROSSFADE_END_GUARD_MS
             var prepared = false
             while (isActive) {
-                if (!settingsStore.crossfadeEnabled || isCrossfading) return@launch
-                if (player.currentMediaItem?.mediaId != outgoingMediaId) return@launch
+                // Exits after the peer was prepared must drop it, or a stale
+                // secondary leaks until the next blend arms. An active
+                // crossfade owns its peer, so never release under it.
+                if (!settingsStore.crossfadeEnabled || isCrossfading) {
+                    if (!isCrossfading) releaseSecondaryPlayer()
+                    return@launch
+                }
+                if (player.currentMediaItem?.mediaId != outgoingMediaId) {
+                    releaseSecondaryPlayer()
+                    return@launch
+                }
                 if (player.playbackState == Player.STATE_IDLE ||
                     player.playbackState == Player.STATE_ENDED
                 ) {
+                    releaseSecondaryPlayer()
                     return@launch
                 }
 
@@ -452,6 +462,10 @@ class PlaybackService : MediaSessionService() {
                         .coerceAtMost(blendMs)
                     if (adjusted >= MIN_CROSSFADE_MS) {
                         startCrossfade(targetIndex, target.mediaId, adjusted, plan)
+                    } else {
+                        // Trigger woke too late to blend: drop the prepared
+                        // peer instead of leaking it at full volume-0.
+                        releaseSecondaryPlayer()
                     }
                     return@launch
                 }
@@ -581,6 +595,9 @@ class PlaybackService : MediaSessionService() {
                 }
                 finishCrossfade(secondary)
             } catch (cancelled: CancellationException) {
+                // A cancelled blend must still drop its peer; rethrowing
+                // bare leaves secondaryPlayer set on the service forever.
+                cancelCrossfade(resetVolume = true)
                 throw cancelled
             } catch (error: Exception) {
                 LogCatcher.w(TAG, "crossfade failed: ${error.message}")
