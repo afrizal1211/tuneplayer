@@ -19,12 +19,16 @@ green; R8/lint green in CI.
 4. **B6** — DONE (docs). Verified every FK child column in
    `PlaylistEntities.kt` has `@ColumnInfo(index = true)`; R-2 closed as stale
    in `TECHNICAL_AUDIT.md` §10.
-5. **B3** — DONE (code). `PlaybackServiceSmokeTest.crossfadeEnabledStillAdvancesQueue`
-   now also awaits `secondaryPlayerForTest() == null` after handoff; added
-   `PlaybackService.lastInstance` test hook.
-6. **B4/B5** — DONE (code). New `PlaybackPersistenceTest`: media notification
+5. **B3** — DONE, CI green. `crossfadeEnabledStillAdvancesQueue` asserts the
+   secondary player is released after handoff. First CI run exposed a real
+   race: the transition fires before the 500 ms handoff ramp finishes, so the
+   test now drives a synchronous handoff via
+   `PlaybackService.crossfadeHandoffSynchronousForTest`.
+6. **B4/B5** — DONE, CI green. `PlaybackPersistenceTest`: media notification
    posted while playing; queue ids/index/position persisted to QueueStore.
-   Build running to verify compile + unit tests.
+
+CI run 49598968655 on `fix/improvement-plan`: debug 167 unit tests 0 failures,
+instrumentation 25 tests 0 failures (7 classes), pre-release R8 green.
 
 ## 1. Next — bugs / hardening worth fixing soon
 
