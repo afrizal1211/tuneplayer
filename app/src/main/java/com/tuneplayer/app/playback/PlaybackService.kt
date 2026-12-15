@@ -29,7 +29,6 @@ import com.tuneplayer.app.playback.smart.TransitionPlan
 import com.tuneplayer.app.playback.smart.TransitionPlanner
 import com.tuneplayer.app.playback.smart.TransitionStyle
 import com.tuneplayer.app.playback.smart.TransitionTrackInfo
-import com.tuneplayer.app.ui.AudioEffects
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel

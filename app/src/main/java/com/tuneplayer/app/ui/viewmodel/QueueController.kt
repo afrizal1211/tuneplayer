@@ -107,8 +107,9 @@ internal fun TunePlayerViewModel.playFromQueue(queue: List<Track>, index: Int) {
     if (index !in queue.indices) return
     val track = queue[index]
     uiState = uiState.copy(playbackQueue = queue, queueIndex = index)
-    viewModelScope.launch {
-        uiState = uiState.copy(error = null)
+    playJob?.cancel()
+    playJob = viewModelScope.launch {
+        uiState = uiState.copy(error = null, isSearching = false)
         pushQueueToPlayer(queue, index)
         startTrack(track)
     }

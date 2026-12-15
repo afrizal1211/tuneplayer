@@ -1,4 +1,4 @@
-package com.tuneplayer.app.ui
+package com.tuneplayer.app.playback
 
 /**
  * Equalizer preset shapes, independent of device band count.

@@ -187,8 +187,14 @@ internal fun TunePlayerViewModel.togglePlayPause() {
         queueStore.positionMs = player.currentPosition.coerceAtLeast(0L)
         player.pause()
     } else {
-        if (player.playbackState == Player.STATE_IDLE) {
-            player.prepare()
+        when (player.playbackState) {
+            Player.STATE_IDLE -> player.prepare()
+            // At queue end the player sits in ENDED; play() alone never
+            // restarts it, so rewind the current item first.
+            Player.STATE_ENDED -> {
+                val index = player.currentMediaItemIndex
+                if (index != C.INDEX_UNSET) player.seekTo(index, 0L)
+            }
         }
         player.play()
     }
@@ -197,9 +203,10 @@ internal fun TunePlayerViewModel.togglePlayPause() {
 /** Replaces the queue with [tracks] in order and starts the first one. */
 internal fun TunePlayerViewModel.playTracks(tracks: List<Track>) {
     if (tracks.isEmpty()) return
-    uiState = uiState.copy(playbackQueue = tracks, queueIndex = 0)
+    uiState = uiState.copy(playbackQueue = tracks, queueIndex = 0, isSearching = false)
     pushQueueToPlayer(tracks, 0)
-    viewModelScope.launch { startTrack(tracks.first()) }
+    playJob?.cancel()
+    playJob = viewModelScope.launch { startTrack(tracks.first()) }
     LogCatcher.d(TAG, "playTracks: ${tracks.size} tracks")
 }
 
@@ -221,8 +228,9 @@ internal fun TunePlayerViewModel.playAll() {
 
 internal fun TunePlayerViewModel.play(track: Track) {
     LogCatcher.d(TAG, "play: ${track.title} local=${track.isLocal}")
-    viewModelScope.launch {
-        uiState = uiState.copy(error = null)
+    playJob?.cancel()
+    playJob = viewModelScope.launch {
+        uiState = uiState.copy(error = null, isSearching = false)
         val seeded = autoQueueSeed(track)
         val index = seeded.indexOfFirst { it.id == track.id }
             .takeIf { it >= 0 } ?: seeded.lastIndex

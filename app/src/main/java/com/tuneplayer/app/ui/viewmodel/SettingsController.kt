@@ -7,8 +7,8 @@ import com.tuneplayer.app.data.prefs.AppTheme
 import com.tuneplayer.app.log.LogCatcher
 import com.tuneplayer.app.ui.TunePlayerViewModel
 import com.tuneplayer.app.ui.TunePlayerViewModel.Companion.TAG
-import com.tuneplayer.app.ui.AudioEffects
-import com.tuneplayer.app.ui.EqPresets
+import com.tuneplayer.app.playback.AudioEffects
+import com.tuneplayer.app.playback.EqPresets
 import com.tuneplayer.app.ui.ThemeController
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
