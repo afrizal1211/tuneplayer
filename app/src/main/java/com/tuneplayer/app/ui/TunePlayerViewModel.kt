@@ -54,6 +54,7 @@ import com.tuneplayer.app.data.lyrics.activeLineIndex
 import com.tuneplayer.app.data.lyrics.activeWordIndex
 import com.tuneplayer.app.data.lyrics.LyricsLookup
 import com.tuneplayer.app.data.lyrics.LyricsSource
+import com.tuneplayer.app.playback.AudioEffects
 import com.tuneplayer.app.playback.PlaybackService
 import com.tuneplayer.app.playback.PlaybackKeys
 import com.tuneplayer.app.playback.QueueBuilder
@@ -205,6 +206,8 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
     /** browseId -> shelves cache for category pages (LRU-ish, capped at 8). */
     internal val categoryCache = LinkedHashMap<String, List<com.tuneplayer.app.data.youtube.YouTubeHomeShelf>>()
     internal var positionPollJob: kotlinx.coroutines.Job? = null
+    /** Latest play request; cancelled by the next one so out-of-order resolves cannot override rapid taps. */
+    internal var playJob: Job? = null
     internal var lyricsJob: Job? = null
     /** Coalesces history refresh requests; see refreshHistoryTracks(). */
     internal var historyJob: Job? = null

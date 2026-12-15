@@ -1,4 +1,4 @@
-package com.tuneplayer.app.ui
+package com.tuneplayer.app.playback
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer

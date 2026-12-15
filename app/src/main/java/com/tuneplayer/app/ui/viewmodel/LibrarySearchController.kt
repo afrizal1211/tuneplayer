@@ -462,7 +462,14 @@ internal fun TunePlayerViewModel.loadMoreSearchResults() {
             throw cancelled
         } catch (error: Exception) {
             LogCatcher.e(TAG, "load more search results failed", error)
-            uiState = uiState.copy(isLoadingMoreResults = false)
+            if (uiState.query.trim() == query && uiState.searchFilter == filter) {
+                uiState = uiState.copy(
+                    isLoadingMoreResults = false,
+                    error = error.message ?: app.getString(R.string.error_search_failed),
+                )
+            } else {
+                uiState = uiState.copy(isLoadingMoreResults = false)
+            }
         }
     }
 }
