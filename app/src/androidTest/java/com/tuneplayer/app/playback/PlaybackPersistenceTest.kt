@@ -60,7 +60,16 @@ class PlaybackPersistenceTest {
 
     @After
     fun tearDown() {
-        controller?.let { onMain { it.release() } }
+        // Stop and clear before deleting the file: the service is shared
+        // with the smoke tests in the same process, and a queued item
+        // pointing at a deleted file poisons their player state.
+        controller?.let { mediaController ->
+            onMain {
+                mediaController.stop()
+                mediaController.clearMediaItems()
+            }
+            onMain { mediaController.release() }
+        }
         controller = null
         wav.delete()
         (context.applicationContext as TunePlayerApp).queueStore.clear()
@@ -101,8 +110,11 @@ class PlaybackPersistenceTest {
         await("advanced to second item") { currentMediaId == "persist-2" }
 
         val store = (context.applicationContext as TunePlayerApp).queueStore
-        await("queue persisted") { store.ids == listOf("persist-1", "persist-2", "persist-3") }
-        assertEquals(1, store.index)
+        // ids and index are written by the same sync pass but not atomically;
+        // await both instead of asserting the index right after the ids.
+        await("queue persisted") {
+            store.ids == listOf("persist-1", "persist-2", "persist-3") && store.index == 1
+        }
         assertTrue(store.positionMs >= 0L)
     }
 
