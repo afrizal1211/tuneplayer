@@ -114,6 +114,7 @@ class PlaybackServiceSmokeTest {
             settings.crossfadeDurationSeconds = 1f
             settings.automixEnabled = false
         }
+        PlaybackService.crossfadeHandoffSynchronousForTest = true
         try {
             val mediaController = connect()
             onMain {
@@ -142,6 +143,7 @@ class PlaybackServiceSmokeTest {
             // blend for a nonexistent third item.
             assertEquals("crossfade-2", currentMediaId)
         } finally {
+            PlaybackService.crossfadeHandoffSynchronousForTest = false
             onMain {
                 settings.crossfadeEnabled = false
                 settings.crossfadeDurationSeconds = 5f

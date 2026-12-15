@@ -532,6 +532,20 @@ class PlaybackService : MediaSessionService() {
         val secondary = secondaryPlayer ?: return
         if (isCrossfading) return
 
+        // Test-only synchronous handoff: move the session straight onto the
+        // target without the volume ramp, so instrumentation does not depend on
+        // blend timing on an emulator.
+        if (crossfadeHandoffSynchronousForTest) {
+            isCrossfading = true
+            crossfadeTargetIndex = targetIndex
+            crossfadeOutgoingMediaId = player.currentMediaItem?.mediaId
+            player.seekTo(targetIndex, secondary.currentPosition.coerceAtLeast(0L))
+            player.playWhenReady = crossfadePlaybackRequested
+            finishCrossfadeCleanup()
+            scheduleCrossfade()
+            return
+        }
+
         crossfadeJob?.cancel()
         crossfadeJob = scope.launch {
             isCrossfading = true
@@ -795,6 +809,9 @@ class PlaybackService : MediaSessionService() {
         /** Test hook: the most recently created service instance. */
         internal var lastInstance: PlaybackService? = null
             private set
+
+        /** Test hook: when true, crossfades hand off synchronously without the ramp. */
+        internal var crossfadeHandoffSynchronousForTest = false
 
         /** Leave a sliver of the outgoing track audible after the blend. */
         const val CROSSFADE_END_GUARD_MS = 250L
