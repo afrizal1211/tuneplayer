@@ -1,3 +1,5 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.tuneplayer.app.data.youtube
 
 import com.metrolist.innertubex.InnerTube
