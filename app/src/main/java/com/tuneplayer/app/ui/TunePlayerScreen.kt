@@ -522,6 +522,7 @@ fun TunePlayerScreen(
                     onEqBandChange = viewModel::setEqBand,
                     onEqPresetChange = viewModel::setEqPreset,
                     youtubeSignedIn = state.youtubeSignedIn,
+                    credentialsDegraded = state.credentialsDegraded,
                     youtubeAudioQuality = state.youtubeAudioQuality,
                     onYouTubeLogin = viewModel::connectYouTubeAccount,
                     onYouTubeLogout = viewModel::disconnectYouTubeAccount,

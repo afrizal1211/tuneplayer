@@ -91,6 +91,13 @@ android {
         }
     }
 
+    lint {
+        // The build already opts into Media3's UnstableApi project-wide (see
+        // freeCompilerArgs below); lint's detector flags the @OptIn usages
+        // themselves, so it adds no signal over the compiler here.
+        disable += "UnsafeOptInUsageError"
+    }
+
     sourceSets {
         // MigrationTestHelper reads the exported schemas from the test APK's
         // assets, so they have to be packaged with androidTest.

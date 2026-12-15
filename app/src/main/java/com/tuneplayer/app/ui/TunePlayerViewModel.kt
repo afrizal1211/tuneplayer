@@ -151,6 +151,8 @@ data class TunePlayerUiState(
     val librarySortDescending: Boolean = false,
     val libraryQuery: String = "",
     val youtubeSignedIn: Boolean = false,
+    /** True when a stored credential is plaintext because the Keystore rejected the key. */
+    val credentialsDegraded: Boolean = false,
     val youtubeAudioQuality: YouTubeAudioQuality = YouTubeAudioQuality.High,
     /** Tracks of a browsed artist/album; route holds the browseId. */
     val detailTracks: List<Track> = emptyList(),
@@ -274,6 +276,7 @@ class TunePlayerViewModel(application: Application) : AndroidViewModel(applicati
             playlists = emptyList(), // loaded async by refreshPlaylists()
             playlistTrackIds = emptyMap(),
             youtubeSignedIn = app.settingsStore.youtubeCookie != null,
+            credentialsDegraded = app.settingsStore.credentialsDegraded,
             youtubeAudioQuality = app.settingsStore.youtubeAudioQuality,
             lyricsOffsetMs = app.settingsStore.lyricsOffsetMs,
             downloadedTracks = app.offlineDownloadManager.downloadedTracks(),
