@@ -750,10 +750,6 @@ class PlaybackService : MediaSessionService() {
     /** Test hook: the crossfade peer, null once the handoff released it. */
     internal fun secondaryPlayerForTest(): ExoPlayer? = secondaryPlayer
 
-    /** Test hook: the most recently created service instance. */
-    internal var lastInstance: PlaybackService? = null
-        private set
-
     /** Test hook: the live session for assertions about the service instance. */
     internal fun sessionForTest(): MediaSession? = mediaSession
 
@@ -776,8 +772,12 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "Crossfade"
+
+        /** Test hook: the most recently created service instance. */
+        internal var lastInstance: PlaybackService? = null
+            private set
 
         /** Leave a sliver of the outgoing track audible after the blend. */
         const val CROSSFADE_END_GUARD_MS = 250L

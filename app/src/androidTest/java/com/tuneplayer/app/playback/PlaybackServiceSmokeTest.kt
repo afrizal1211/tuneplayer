@@ -191,7 +191,7 @@ class PlaybackServiceSmokeTest {
         throw AssertionError("timed out waiting for: $what")
     }
 
-    private companion object {
+    internal companion object {
         /**
          * Writes a minimal 16-bit mono PCM WAV of silence.
          *
