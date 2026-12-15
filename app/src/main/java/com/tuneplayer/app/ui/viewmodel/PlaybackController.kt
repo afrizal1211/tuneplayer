@@ -420,6 +420,7 @@ internal fun TunePlayerViewModel.playResolved(
  * Formats reported by Media3 are authoritative when present; a resolver
  * estimate is kept as a fallback because WebM/Opus often omits bitrate.
  */
+@OptIn(UnstableApi::class)
 internal fun TunePlayerViewModel.updateAudioInfo(tracks: Tracks) {
     val fresh = audioInfoFromTracks(tracks) ?: return
     val fallback = uiState.audioInfo
