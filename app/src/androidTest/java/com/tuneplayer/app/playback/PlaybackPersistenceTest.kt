@@ -41,6 +41,17 @@ class PlaybackPersistenceTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // API 33+ hides media notifications until POST_NOTIFICATIONS is
+        // granted, and the emulator does not grant it by default. Grant it
+        // through UiAutomation so the notification test really runs instead
+        // of being assumed away (assumptions report as failures here).
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(
+                    context.packageName,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+        }
         wav = File(context.cacheDir, "persistence-test.wav").apply {
             PlaybackServiceSmokeTest.writeSilentWav(this, seconds = 30)
         }
@@ -81,7 +92,11 @@ class PlaybackPersistenceTest {
             )
             mediaController.prepare()
         }
-        await("three items queued") { mediaController?.mediaItemCount == 3 }
+        await("three items queued") {
+            var count = 0
+            onMain { count = mediaController.mediaItemCount }
+            count == 3
+        }
         onMain { mediaController.seekToNextMediaItem() }
         await("advanced to second item") { currentMediaId == "persist-2" }
 
