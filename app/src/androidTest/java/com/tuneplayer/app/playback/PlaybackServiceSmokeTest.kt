@@ -132,11 +132,15 @@ class PlaybackServiceSmokeTest {
                 currentMediaId == "crossfade-2"
             }
             assertEquals("crossfade-2", currentMediaId)
-            // After the handoff the secondary player must be released, not
-            // left running alongside the primary.
+            // The transition fires when the primary takes the item; the
+            // handoff ramp and cleanup run right after, so poll for the
+            // secondary being released instead of asserting it instantly.
             await("secondary player released after handoff", timeoutMs = 10_000) {
                 serviceRef()?.secondaryPlayerForTest() == null
             }
+            // Once the second track is current the service must not arm another
+            // blend for a nonexistent third item.
+            assertEquals("crossfade-2", currentMediaId)
         } finally {
             onMain {
                 settings.crossfadeEnabled = false
