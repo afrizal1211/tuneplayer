@@ -14,6 +14,8 @@ import com.tuneplayer.app.R
 import com.tuneplayer.app.data.lyrics.activeLineIndex
 import com.tuneplayer.app.data.lyrics.activeLyricRows
 import com.tuneplayer.app.data.lyrics.activeWordIndex
+import com.tuneplayer.app.data.lyrics.endMs
+import com.tuneplayer.app.data.lyrics.hasKnownEnd
 import com.tuneplayer.app.data.model.AudioInfo
 import com.tuneplayer.app.data.model.Track
 import com.tuneplayer.app.data.db.recordSongMetadata

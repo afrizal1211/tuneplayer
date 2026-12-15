@@ -12,6 +12,7 @@ import androidx.media3.common.MediaMetadata
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.datasource.DefaultDataSource
@@ -155,7 +156,8 @@ class PlaybackService : MediaSessionService() {
      * rebuilt from QueueStore ids resolved against downloads and Room;
      * unresolved remote entries are skipped rather than queued broken.
      */
-    private val sessionCallback = object : MediaSession.Callback() {
+    @OptIn(UnstableApi::class)
+    private val sessionCallback = object : MediaSession.Callback {
         override fun onPlaybackResumption(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -278,7 +280,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             // Keeps the CPU/network awake during screen-off streaming so a
             // sleeping device cannot stall playback mid-track.
-            .setWakeMode(C.WAKE_LOCK_NETWORK)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
         this.player = player
