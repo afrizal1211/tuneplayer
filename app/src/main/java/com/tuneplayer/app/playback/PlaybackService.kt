@@ -172,8 +172,34 @@ class PlaybackService : MediaSessionService() {
                         if (!future.isDone) future.setException(error)
                     }
             }
+            // If the service dies while building, complete the future or
+            // the system waits on a resumption that will never arrive.
+            scope.coroutineContext[Job]?.invokeOnCompletion {
+                if (!future.isDone) future.cancel(false)
+            }
             return future
         }
+    }
+
+    private val youtubeIdRegex = Regex("^[A-Za-z0-9_-]{11}$")
+
+    /** Fresh stream URL for a queued remote track, or null if unresolvable. */
+    private suspend fun resolveRemoteUri(
+        app: TunePlayerApp,
+        song: com.tuneplayer.app.data.db.SongEntity?,
+        queueId: String,
+    ): String? {
+        val videoId = song?.videoId?.takeIf { it.isNotBlank() }
+            ?: queueId.takeIf { youtubeIdRegex.matches(it) }
+            ?: return null
+        return runCatching {
+            val resolved = app.youTubeMusicRepository.resolveAudio(
+                videoId,
+                settingsStore.youtubeAudioQuality,
+            )
+            StreamHeaders.put(resolved.url, resolved.headers)
+            resolved.url
+        }.getOrNull()
     }
 
     private suspend fun buildResumptionItems(): MediaSession.MediaItemsWithStartPosition {
@@ -183,15 +209,31 @@ class PlaybackService : MediaSessionService() {
         if (ids.isEmpty()) return empty
         val savedIndex = app.queueStore.index.coerceIn(0, ids.lastIndex)
         val savedPosition = app.queueStore.positionMs.coerceAtLeast(0L)
-        val songs = runCatching { app.database.dao().songsByIds(ids) }
+        val songs = runCatching {
+            // Chunked: a library-sized queue can exceed SQLite's bind
+            // variable limit in a single IN (...) query.
+            ids.chunked(500).flatMap { chunk -> app.database.dao().songsByIds(chunk) }
+        }
             .getOrDefault(emptyList())
             .associateBy { it.id }
-        val items = ids.mapNotNull { id ->
-            val uri = app.offlineDownloadManager.localUri(id)
-                ?: songs[id]?.mediaUri?.takeIf { it.isNotBlank() }
-                ?: return@mapNotNull null
+        val items = mutableListOf<MediaItem>()
+        val resolveDeadline = SystemClock.elapsedRealtime() + REMOTE_RESOLVE_BUDGET_MS
+        var remoteResolved = 0
+        for (id in ids) {
             val song = songs[id]
-            MediaItem.Builder()
+            val localUri = app.offlineDownloadManager.localUri(id)
+                ?: song?.mediaUri?.takeIf { it.isNotBlank() }
+            // Remote entries have no durable URI: resolve fresh, bounded by
+            // count and time so resumption cannot hang on a long queue.
+            val uri = localUri ?: if (remoteResolved < MAX_REMOTE_RESOLVES &&
+                SystemClock.elapsedRealtime() < resolveDeadline
+            ) {
+                resolveRemoteUri(app, song, id)?.also { remoteResolved++ }
+            } else {
+                null
+            }
+            if (uri == null) continue
+            items += MediaItem.Builder()
                 .setMediaId(id)
                 .setUri(uri)
                 .setMediaMetadata(
@@ -805,6 +847,10 @@ class PlaybackService : MediaSessionService() {
 
     internal companion object {
         const val TAG = "Crossfade"
+
+        /** Bounded fresh resolves while rebuilding a resumption queue. */
+        const val MAX_REMOTE_RESOLVES = 20
+        const val REMOTE_RESOLVE_BUDGET_MS = 10_000L
 
         /** Test hook: the most recently created service instance. */
         internal var lastInstance: PlaybackService? = null

@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tuneplayer.app.R
@@ -110,7 +111,7 @@ internal fun PlaylistsScreen(
                 ListItem(
                     headlineContent = { Text(playlist.name) },
                     supportingContent = {
-                        Text(stringResource(R.string.playlist_track_count, count))
+                        Text(pluralStringResource(R.plurals.playlist_track_count, count, count))
                     },
                     leadingContent = {
                         Icon(Icons.Default.PlaylistPlay, contentDescription = null)

@@ -8,4 +8,5 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="tuneplayer_settings.xml" />
     <exclude domain="sharedpref" path="tuneplayer_credentials.xml" />
+    <exclude domain="sharedpref" path="tuneplayer_lyrics_cache.xml" />
 </full-backup-content>

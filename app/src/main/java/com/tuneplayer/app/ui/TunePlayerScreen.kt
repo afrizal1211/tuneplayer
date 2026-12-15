@@ -169,6 +169,17 @@ fun TunePlayerScreen(
     BackHandler(enabled = backStackRoutes.size > 1) {
         backStackRoutes = backStackRoutes.dropLast(1)
     }
+    // Deep links arriving while the activity lives (widget/notification)
+    // update initialRoute via onNewIntent; the rememberSaveable initializer
+    // above only reads it once, so react to changes explicitly. The handled
+    // marker is saveable too, so a restored stack is not reset after death.
+    var handledInitialRoute by rememberSaveable { mutableStateOf(initialRoute) }
+    LaunchedEffect(initialRoute) {
+        if (initialRoute != handledInitialRoute) {
+            handledInitialRoute = initialRoute
+            backStackRoutes = listOf(initialRoute)
+        }
+    }
     LaunchedEffect(currentRoute) {
         if (currentRoute == Screens.Home.route) viewModel.loadHomeRecommendations()
         // Stats read Room; loading them here keeps those queries off the

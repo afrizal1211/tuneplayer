@@ -24,7 +24,9 @@ private const val SLEEP_FADE_MS = 15_000L
 internal fun TunePlayerViewModel.startSleepTimer() {
     sleepTimerJob?.cancel()
     val duration = uiState.sleepDurationMillis
-    if (!uiState.isSleepTimerActive || duration <= 0) return
+    // Finish-track arms with duration 0; its wait is the player's own
+    // end-of-media, so only the plain countdown requires a duration.
+    if (!uiState.isSleepTimerActive || (duration <= 0 && !sleepTimerFinishTrack)) return
     sleepTimerJob = viewModelScope.launch {
         try {
             if (sleepTimerFinishTrack) {

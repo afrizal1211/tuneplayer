@@ -180,6 +180,63 @@ interface DatabaseDao {
     )
     suspend fun trimSearchHistory(keep: Int = 50)
 
+    // --- Backup restore (manual export/import) ---
+
+    @Query("SELECT * FROM song")
+    suspend fun allSongs(): List<SongEntity>
+
+    @Query("SELECT * FROM playlist_song_map ORDER BY playlistId ASC, position ASC")
+    suspend fun allPlaylistSongMaps(): List<PlaylistSongMap>
+
+    @Query("SELECT * FROM play_count")
+    suspend fun allPlayCounts(): List<PlayCountEntity>
+
+    @Query("SELECT * FROM search_history ORDER BY timestamp DESC")
+    suspend fun allSearchHistory(): List<SearchHistoryEntity>
+
+    @Upsert
+    suspend fun upsertPlayCounts(counts: List<PlayCountEntity>)
+
+    @Insert
+    suspend fun insertSearchHistoryAll(entries: List<SearchHistoryEntity>)
+
+    @Query("DELETE FROM playlist_song_map")
+    suspend fun clearPlaylistSongMaps()
+
+    @Query("DELETE FROM play_count")
+    suspend fun clearPlayCounts()
+
+    @Query("DELETE FROM playlist")
+    suspend fun clearPlaylists()
+
+    @Query("DELETE FROM song")
+    suspend fun clearSongs()
+
+    /**
+     * Replaces the whole library with an imported backup. Children clear
+     * before parents (maps cascade from both sides); inserts run parents
+     * first so foreign keys hold at every step.
+     */
+    @Transaction
+    suspend fun replaceLibraryBackup(
+        songs: List<SongEntity>,
+        playlists: List<PlaylistEntity>,
+        maps: List<PlaylistSongMap>,
+        counts: List<PlayCountEntity>,
+        history: List<SearchHistoryEntity>,
+    ) {
+        clearPlaylistSongMaps()
+        clearPlayCounts()
+        clearPlaylists()
+        clearSongs()
+        clearSearchHistory()
+        upsertSongs(songs)
+        playlists.forEach { insertPlaylist(it) }
+        insertPlaylistSongMaps(maps)
+        upsertPlayCounts(counts)
+        insertSearchHistoryAll(history)
+    }
+
     // --- Events (play log) ---
 
     @Insert
